@@ -198,6 +198,7 @@
       if (!state.children.length) state.children = defaultState.children;
       if (!state.children.some(child => child.id === state.selectedChildId)) state.selectedChildId = state.children[0].id;
       let currentTask = null;
+      let nextTaskTimeout = null;
 
       const childSelect = document.querySelector("#child-select");
       const question = document.querySelector("#question");
@@ -257,10 +258,14 @@
         return { text: `${left} + ? = ${target}`, answer: target - left };
       }
 
-      function nextTask() {
+      function nextTask(focusAnswer = false) {
+        clearTimeout(nextTaskTimeout);
+        nextTaskTimeout = null;
         const available = state.enabledTypes.filter(type => Object.hasOwn(TASKS, type));
         noTasks.hidden = available.length > 0;
         document.querySelector("#task-area").hidden = available.length === 0;
+        answerInput.disabled = false;
+        answerForm.querySelector("button[type='submit']").disabled = false;
         if (!available.length) return;
         const type = available[randomInt(available.length - 1)];
         currentTask = { ...createTask(type), type };
@@ -269,7 +274,7 @@
         answerInput.value = "";
         feedback.textContent = "";
         feedback.className = "feedback";
-        answerInput.focus({ preventScroll: true });
+        if (focusAnswer) answerInput.focus({ preventScroll: true });
       }
 
       function renderChildren() {
@@ -409,8 +414,16 @@
           setSheetStatus("Verbinde und prüfe das Tabellenblatt …");
           const result = await initializeSheet(url);
           if (!result || result.ok !== true || !Array.isArray(result.rows)) throw new Error(result?.error || "Die Antwort des Google-Scripts ist ungültig.");
+          const remoteIds = new Set(result.rows.map(row => String(row.id)));
           const existingIds = new Set(state.attempts.map(item => item.id));
+          const knownChildren = new Set(state.children.map(child => child.id));
           for (const row of result.rows) {
+            const childId = String(row.childId || "");
+            const childName = String(row.childName || "").trim().slice(0, 40);
+            if (childId && childName && !knownChildren.has(childId)) {
+              state.children.push({ id: childId, name: childName });
+              knownChildren.add(childId);
+            }
             if (!row.id || existingIds.has(String(row.id))) continue;
             state.attempts.push({
               id: String(row.id),
@@ -428,6 +441,10 @@
           }
           state.sheetUrl = url.toString();
           saveState();
+          renderChildren();
+          for (const attempt of state.attempts) {
+            if (!remoteIds.has(attempt.id)) sendAttemptToSheet(attempt);
+          }
           renderProgress();
           setSheetStatus("Verbunden. Das Tabellenblatt ist bereit und der Fortschritt wurde abgeglichen.", false, true);
         } catch (error) {
@@ -509,18 +526,20 @@
         };
         state.attempts.push(attempt);
         saveState();
+        answerInput.disabled = true;
+        answerForm.querySelector("button[type='submit']").disabled = true;
         renderProgress();
         sendAttemptToSheet(attempt);
         feedback.textContent = correct ? "Super gemacht! 🎉" : `Fast! Die richtige Antwort ist ${currentTask.answer}.`;
         feedback.className = `feedback ${correct ? "good" : "try-again"}`;
-        window.setTimeout(nextTask, correct ? 850 : 1500);
+        nextTaskTimeout = window.setTimeout(() => nextTask(true), correct ? 850 : 1500);
       });
 
       renderChildren();
       renderSettings();
       renderProgress();
       if (state.sheetUrl) setSheetStatus("Google-Sheets-Link gespeichert. Verbinde, um den Abgleich zu prüfen.");
-      nextTask();
+      nextTask(true);
     })();
   </script>
 </body>
