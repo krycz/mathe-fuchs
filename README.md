@@ -67,7 +67,18 @@ function doPost(e) {
         ? `'${value}`
         : value;
     });
-    getProgressSheet_().appendRow(safeValues);
+    const lock = LockService.getScriptLock();
+    lock.waitLock(30000);
+    try {
+      const sheet = getProgressSheet_();
+      const lastRow = sheet.getLastRow();
+      const exists = lastRow > 1 && sheet.getRange(2, 1, lastRow - 1, 1)
+        .getValues().some(([id]) => String(id) === String(attempt.id));
+      if (!exists) sheet.appendRow(safeValues);
+      SpreadsheetApp.flush();
+    } finally {
+      lock.releaseLock();
+    }
     return ContentService.createTextOutput("ok");
   } catch (error) {
     return ContentService.createTextOutput("Invalid attempt");
