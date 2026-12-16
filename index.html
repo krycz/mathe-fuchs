@@ -501,8 +501,7 @@
       });
 
       sheetUrlInput.addEventListener("change", () => {
-        state.sheetUrl = sheetUrlInput.value.trim();
-        saveState();
+        setSheetStatus("Drücke Verbinden, um die geänderte Verbindung zu übernehmen.");
       });
       document.querySelector("#connect-sheet").addEventListener("click", connectSheet);
 
