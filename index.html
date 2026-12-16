@@ -1,0 +1,527 @@
+<!doctype html>
+<html lang="de-CH">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f5f7ff">
+  <title>Mathe-Fuchs · Rechnen üben</title>
+  <style>
+    :root {
+      color-scheme: light;
+      font-family: "Trebuchet MS", "Arial Rounded MT Bold", sans-serif;
+      color: #242a46;
+      background: #f5f7ff;
+      font-synthesis: none;
+      --purple: #5b52d6;
+      --purple-dark: #433bb6;
+      --ink-soft: #66708d;
+      --line: #e4e8f4;
+      --card: #fff;
+      --green: #17865f;
+      --red: #c34a4a;
+    }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; min-width: 320px; }
+    button, input, select { font: inherit; }
+    button { cursor: pointer; }
+    .page { width: min(100% - 28px, 720px); margin: 0 auto; padding: 20px 0 42px; }
+    .topbar { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand-mark { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 15px; background: #e8e7ff; font-size: 26px; }
+    h1 { margin: 0; font-size: 1.18rem; }
+    .subtitle { margin: 3px 0 0; color: var(--ink-soft); font-size: .85rem; }
+    .button { min-height: 44px; border: 0; border-radius: 13px; padding: 0 16px; background: var(--purple); color: white; font-weight: 700; }
+    .button:hover { background: var(--purple-dark); }
+    .button:focus-visible, input:focus-visible, select:focus-visible { outline: 3px solid #a6a1ff; outline-offset: 2px; }
+    .button.secondary { color: var(--purple-dark); background: #efefff; }
+    .button.secondary:hover { background: #e5e4ff; }
+    .button.small { min-height: 40px; padding-inline: 12px; white-space: nowrap; }
+    .child-row { display: flex; align-items: end; gap: 10px; margin-bottom: 16px; }
+    .field { display: grid; gap: 7px; min-width: 0; flex: 1; }
+    .field label, legend { color: #4a5270; font-size: .9rem; font-weight: 700; }
+    input, select { width: 100%; min-height: 46px; border: 1px solid #dce1ef; border-radius: 12px; padding: 0 12px; color: var(--ink); background: #fff; }
+    .card { border: 1px solid var(--line); border-radius: 22px; background: var(--card); box-shadow: 0 8px 26px #303d7020; }
+    .practice { padding: clamp(20px, 6vw, 36px); text-align: center; }
+    .eyebrow { margin: 0 0 8px; color: var(--purple); font-size: .8rem; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+    .question { min-height: 64px; margin: 10px 0 19px; font-size: clamp(2.4rem, 11vw, 4rem); line-height: 1.15; letter-spacing: .02em; }
+    .answer-form { display: flex; justify-content: center; gap: 10px; width: min(100%, 400px); margin: 0 auto; }
+    .answer-form input { width: 150px; min-height: 58px; text-align: center; font-size: 1.65rem; font-weight: 700; }
+    .answer-form .button { min-height: 58px; }
+    .feedback { min-height: 30px; margin: 12px 0 0; font-weight: 700; }
+    .feedback.good { color: var(--green); }
+    .feedback.try-again { color: var(--red); }
+    .empty-state { padding: 18px; border-radius: 14px; background: #f7f7ff; color: var(--ink-soft); }
+    .progress { margin-top: 20px; padding: 20px; }
+    .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+    h2 { margin: 0; font-size: 1.12rem; }
+    .muted { color: var(--ink-soft); font-size: .84rem; }
+    .chart { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; align-items: end; min-height: 126px; padding: 10px 0 0; }
+    .chart-day { display: grid; grid-template-rows: 18px 78px 18px; gap: 5px; justify-items: center; color: var(--ink-soft); font-size: .72rem; }
+    .chart-value { color: #4a5270; font-weight: 700; }
+    .bar-track { display: flex; align-items: end; width: 100%; max-width: 42px; height: 78px; overflow: hidden; border-radius: 10px; background: #f0f1fa; }
+    .bar { width: 100%; min-height: 0; border-radius: 10px; background: linear-gradient(180deg, #8880ff, #5b52d6); }
+    .stats-list { display: grid; gap: 9px; margin-top: 20px; }
+    .stat-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; padding: 11px 0; border-top: 1px solid var(--line); }
+    .stat-name { font-weight: 700; }
+    .stat-detail { color: var(--ink-soft); font-size: .82rem; }
+    .stat-rate { align-self: center; color: var(--purple-dark); font-size: 1.05rem; font-weight: 800; }
+    .parent-panel { margin-top: 16px; padding: 20px; }
+    .parent-panel[hidden] { display: none; }
+    .panel-grid { display: grid; gap: 18px; margin-top: 16px; }
+    fieldset { display: grid; gap: 12px; margin: 0; padding: 0; border: 0; }
+    legend { margin-bottom: 10px; }
+    .check-row { display: flex; align-items: center; gap: 10px; color: #39405c; }
+    .check-row input { width: 20px; min-height: 20px; margin: 0; accent-color: var(--purple); }
+    .sheet-row { display: flex; align-items: end; gap: 10px; }
+    .sheet-status { min-height: 22px; margin: 7px 0 0; color: var(--ink-soft); font-size: .82rem; }
+    .sheet-status.error { color: var(--red); }
+    .sheet-status.success { color: var(--green); }
+    .notice { margin: 16px 0 0; color: var(--ink-soft); font-size: .8rem; line-height: 1.5; }
+    .footer { margin-top: 18px; color: var(--ink-soft); font-size: .78rem; text-align: center; }
+    @media (max-width: 440px) {
+      .page { width: min(100% - 20px, 720px); padding-top: 14px; }
+      .brand-mark { width: 40px; height: 40px; }
+      .topbar { margin-bottom: 15px; }
+      .topbar > .button { padding-inline: 12px; }
+      .child-row { gap: 7px; }
+      .child-row .button { padding-inline: 10px; }
+      .progress, .parent-panel { padding: 16px; }
+      .section-heading { align-items: flex-start; flex-direction: column; gap: 4px; }
+      .sheet-row { align-items: stretch; flex-direction: column; }
+      .sheet-row .button { width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <main class="page">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">🦊</div>
+        <div>
+          <h1>Mathe-Fuchs</h1>
+          <p class="subtitle">Rechnen üben, Schritt für Schritt</p>
+        </div>
+      </div>
+      <button class="button secondary" id="parent-toggle" type="button" aria-expanded="false" aria-controls="parent-panel">Für Eltern</button>
+    </header>
+
+    <section class="child-row" aria-label="Kind auswählen">
+      <div class="field">
+        <label for="child-select">Wer rechnet heute?</label>
+        <select id="child-select"></select>
+      </div>
+      <button class="button secondary small" id="add-child" type="button">+ Kind</button>
+    </section>
+
+    <section class="card practice" aria-labelledby="task-type">
+      <p class="eyebrow" id="task-type">Rechenaufgabe</p>
+      <div id="task-area">
+        <p class="question" id="question" aria-live="polite"></p>
+        <form class="answer-form" id="answer-form">
+          <label class="field" for="answer" style="flex:0 1 150px">
+            <span class="muted">Deine Antwort</span>
+            <input id="answer" name="answer" type="number" inputmode="numeric" autocomplete="off" required aria-label="Antwort">
+          </label>
+          <button class="button" type="submit">Prüfen</button>
+        </form>
+        <p class="feedback" id="feedback" aria-live="polite"></p>
+      </div>
+      <div class="empty-state" id="no-tasks" hidden>Bitte wähle im Elternbereich mindestens eine Aufgabenart aus.</div>
+    </section>
+
+    <section class="card progress" aria-labelledby="progress-title">
+      <div class="section-heading">
+        <h2 id="progress-title">Dein Fortschritt</h2>
+        <span class="muted">Trefferquote der letzten 7 Tage</span>
+      </div>
+      <div class="chart" id="weekly-chart" aria-label="Trefferquote pro Tag"></div>
+      <div class="stats-list" id="task-stats"></div>
+    </section>
+
+    <section class="card parent-panel" id="parent-panel" hidden aria-labelledby="parent-title">
+      <div class="section-heading">
+        <h2 id="parent-title">Einstellungen für Eltern</h2>
+        <span class="muted">Ohne Passwort</span>
+      </div>
+      <div class="panel-grid">
+        <fieldset>
+          <legend>Aufgabenarten</legend>
+          <label class="check-row"><input type="checkbox" name="task-type" value="addition"> Plusrechnen</label>
+          <label class="check-row"><input type="checkbox" name="task-type" value="subtraction"> Minusrechnen</label>
+          <label class="check-row"><input type="checkbox" name="task-type" value="number-bonds"> Zahlenfreunde</label>
+        </fieldset>
+        <div class="field">
+          <label for="difficulty">Schwierigkeit</label>
+          <select id="difficulty">
+            <option value="easy">Leicht · bis 10</option>
+            <option value="medium">Mittel · bis 20</option>
+            <option value="challenge">Knifflig · bis 100</option>
+          </select>
+        </div>
+        <div>
+          <div class="sheet-row">
+            <div class="field">
+              <label for="sheet-url">Google-Sheets-Verbindung (optional)</label>
+              <input id="sheet-url" type="url" inputmode="url" placeholder="https://script.google.com/macros/s/…/exec" autocomplete="url">
+            </div>
+            <button class="button secondary" id="connect-sheet" type="button">Verbinden</button>
+          </div>
+          <p class="sheet-status" id="sheet-status" aria-live="polite"></p>
+          <p class="notice">Die Verbindung wird in diesem Browser gespeichert. Beim Verbinden wird ein leeres Tabellenblatt automatisch mit Spaltenüberschriften eingerichtet. Für die Einrichtung des Google-Scripts siehe README. Wer den Script-Link kennt, kann Daten in die Tabelle schreiben. Verwende deshalb nur Vornamen.</p>
+        </div>
+      </div>
+    </section>
+    <p class="footer">Viel Spass beim Rechnen! 🌟</p>
+  </main>
+
+  <script>
+    (() => {
+      const STORAGE_KEY = "mathe-fuchs-data-v1";
+      const TASKS = {
+        addition: "Plusrechnen",
+        subtraction: "Minusrechnen",
+        "number-bonds": "Zahlenfreunde"
+      };
+      const HEADERS = ["id", "timestamp", "childId", "childName", "taskType", "difficulty", "question", "expectedAnswer", "givenAnswer", "correct"];
+      const limitByDifficulty = { easy: 10, medium: 20, challenge: 100 };
+      const today = new Date();
+      const defaultState = {
+        children: [{ id: makeId(), name: "Kind 1" }],
+        selectedChildId: "",
+        enabledTypes: ["addition", "subtraction"],
+        difficulty: "easy",
+        sheetUrl: "",
+        attempts: []
+      };
+      let state = loadState();
+      if (!state.children.length) state.children = defaultState.children;
+      if (!state.children.some(child => child.id === state.selectedChildId)) state.selectedChildId = state.children[0].id;
+      let currentTask = null;
+
+      const childSelect = document.querySelector("#child-select");
+      const question = document.querySelector("#question");
+      const taskType = document.querySelector("#task-type");
+      const answerForm = document.querySelector("#answer-form");
+      const answerInput = document.querySelector("#answer");
+      const feedback = document.querySelector("#feedback");
+      const noTasks = document.querySelector("#no-tasks");
+      const parentPanel = document.querySelector("#parent-panel");
+      const sheetUrlInput = document.querySelector("#sheet-url");
+      const sheetStatus = document.querySelector("#sheet-status");
+
+      function makeId() {
+        return globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+      }
+
+      function loadState() {
+        try {
+          const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+          if (saved && typeof saved === "object") {
+            return { ...defaultState, ...saved, children: Array.isArray(saved.children) ? saved.children : defaultState.children, attempts: Array.isArray(saved.attempts) ? saved.attempts : [] };
+          }
+        } catch { }
+        return { ...defaultState, children: [...defaultState.children], attempts: [] };
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch {
+          setSheetStatus("Der Fortschritt konnte in diesem Browser nicht gespeichert werden.", true);
+        }
+      }
+
+      function selectedChild() {
+        return state.children.find(child => child.id === state.selectedChildId) || state.children[0];
+      }
+
+      function randomInt(max) {
+        return Math.floor(Math.random() * (max + 1));
+      }
+
+      function createTask(type) {
+        const max = limitByDifficulty[state.difficulty] || limitByDifficulty.easy;
+        if (type === "addition") {
+          const left = randomInt(max);
+          const right = randomInt(max - left);
+          return { text: `${left} + ${right} = ?`, answer: left + right };
+        }
+        if (type === "subtraction") {
+          const left = randomInt(max);
+          const right = randomInt(left);
+          return { text: `${left} − ${right} = ?`, answer: left - right };
+        }
+        const target = state.difficulty === "easy" ? 10 : max;
+        const left = randomInt(target);
+        return { text: `${left} + ? = ${target}`, answer: target - left };
+      }
+
+      function nextTask() {
+        const available = state.enabledTypes.filter(type => Object.hasOwn(TASKS, type));
+        noTasks.hidden = available.length > 0;
+        document.querySelector("#task-area").hidden = available.length === 0;
+        if (!available.length) return;
+        const type = available[randomInt(available.length - 1)];
+        currentTask = { ...createTask(type), type };
+        taskType.textContent = TASKS[type];
+        question.textContent = currentTask.text;
+        answerInput.value = "";
+        feedback.textContent = "";
+        feedback.className = "feedback";
+        answerInput.focus({ preventScroll: true });
+      }
+
+      function renderChildren() {
+        childSelect.replaceChildren();
+        for (const child of state.children) {
+          const option = document.createElement("option");
+          option.value = child.id;
+          option.textContent = child.name;
+          childSelect.append(option);
+        }
+        childSelect.value = state.selectedChildId;
+      }
+
+      function renderSettings() {
+        document.querySelectorAll('input[name="task-type"]').forEach(input => {
+          input.checked = state.enabledTypes.includes(input.value);
+        });
+        document.querySelector("#difficulty").value = state.difficulty;
+        sheetUrlInput.value = state.sheetUrl;
+      }
+
+      function dayKey(date) {
+        const year = date.getFullYear();
+        const month = String(date.getMonth() + 1).padStart(2, "0");
+        const day = String(date.getDate()).padStart(2, "0");
+        return `${year}-${month}-${day}`;
+      }
+
+      function renderProgress() {
+        const child = selectedChild();
+        const attempts = state.attempts.filter(item => item.childId === child.id);
+        const chart = document.querySelector("#weekly-chart");
+        chart.replaceChildren();
+        const days = [];
+        for (let offset = 6; offset >= 0; offset--) {
+          const date = new Date();
+          date.setDate(date.getDate() - offset);
+          const key = dayKey(date);
+          const daily = attempts.filter(item => dayKey(new Date(item.timestamp)) === key);
+          const correct = daily.filter(item => item.correct).length;
+          const rate = daily.length ? Math.round((correct / daily.length) * 100) : 0;
+          days.push({ date, daily, rate });
+        }
+        for (const day of days) {
+          const column = document.createElement("div");
+          column.className = "chart-day";
+          column.setAttribute("aria-label", `${day.date.toLocaleDateString("de-CH")}: ${day.daily.length ? `${day.rate}%` : "keine Aufgaben"}`);
+          const value = document.createElement("span");
+          value.className = "chart-value";
+          value.textContent = day.daily.length ? `${day.rate}%` : "–";
+          const track = document.createElement("span");
+          track.className = "bar-track";
+          const bar = document.createElement("span");
+          bar.className = "bar";
+          bar.style.height = `${day.daily.length ? Math.max(day.rate, 4) : 0}%`;
+          track.append(bar);
+          const label = document.createElement("span");
+          label.textContent = new Intl.DateTimeFormat("de-CH", { weekday: "short" }).format(day.date);
+          column.append(value, track, label);
+          chart.append(column);
+        }
+
+        const stats = document.querySelector("#task-stats");
+        stats.replaceChildren();
+        for (const [type, label] of Object.entries(TASKS)) {
+          const matching = attempts.filter(item => item.taskType === type);
+          if (!matching.length) continue;
+          const correct = matching.filter(item => item.correct).length;
+          const row = document.createElement("div");
+          row.className = "stat-row";
+          const description = document.createElement("div");
+          const name = document.createElement("div");
+          name.className = "stat-name";
+          name.textContent = label;
+          const detail = document.createElement("div");
+          detail.className = "stat-detail";
+          detail.textContent = `${correct} von ${matching.length} richtig`;
+          const rate = document.createElement("div");
+          rate.className = "stat-rate";
+          rate.textContent = `${Math.round((correct / matching.length) * 100)}%`;
+          description.append(name, detail);
+          row.append(description, rate);
+          stats.append(row);
+        }
+        if (!attempts.length) {
+          const empty = document.createElement("p");
+          empty.className = "muted";
+          empty.textContent = "Hier siehst du, wie du mit der Zeit besser wirst. Starte mit deiner ersten Aufgabe!";
+          stats.append(empty);
+        }
+      }
+
+      function setSheetStatus(message, isError = false, isSuccess = false) {
+        sheetStatus.textContent = message;
+        sheetStatus.className = `sheet-status${isError ? " error" : ""}${isSuccess ? " success" : ""}`;
+      }
+
+      function trustedSheetUrl(raw) {
+        const url = new URL(raw);
+        if (url.protocol !== "https:" || url.hostname !== "script.google.com" || !url.pathname.startsWith("/macros/s/") || !url.pathname.endsWith("/exec")) {
+          throw new Error("Bitte gib die HTTPS-Web-App-Adresse eines Google Apps Scripts ein.");
+        }
+        return url;
+      }
+
+      function initializeSheet(url) {
+        return new Promise((resolve, reject) => {
+          const callbackName = `matheFuchsCallback${makeId().replaceAll("-", "")}`;
+          const script = document.createElement("script");
+          const timeout = setTimeout(() => finish(new Error("Zeitüberschreitung beim Verbinden.")), 12000);
+          function finish(error, result) {
+            clearTimeout(timeout);
+            delete window[callbackName];
+            script.remove();
+            if (error) reject(error);
+            else resolve(result);
+          }
+          window[callbackName] = result => finish(null, result);
+          url.searchParams.set("action", "initialize");
+          url.searchParams.set("callback", callbackName);
+          script.onerror = () => finish(new Error("Das Google-Script ist nicht erreichbar."));
+          script.src = url.toString();
+          document.head.append(script);
+        });
+      }
+
+      async function connectSheet() {
+        const raw = sheetUrlInput.value.trim();
+        if (!raw) {
+          state.sheetUrl = "";
+          saveState();
+          setSheetStatus("Keine Google-Sheets-Verbindung eingerichtet.");
+          return;
+        }
+        try {
+          const url = trustedSheetUrl(raw);
+          setSheetStatus("Verbinde und prüfe das Tabellenblatt …");
+          const result = await initializeSheet(url);
+          if (!result || result.ok !== true || !Array.isArray(result.rows)) throw new Error(result?.error || "Die Antwort des Google-Scripts ist ungültig.");
+          const existingIds = new Set(state.attempts.map(item => item.id));
+          for (const row of result.rows) {
+            if (!row.id || existingIds.has(String(row.id))) continue;
+            state.attempts.push({
+              id: String(row.id),
+              timestamp: String(row.timestamp),
+              childId: String(row.childId),
+              childName: String(row.childName),
+              taskType: String(row.taskType),
+              difficulty: String(row.difficulty),
+              question: String(row.question),
+              expectedAnswer: Number(row.expectedAnswer),
+              givenAnswer: Number(row.givenAnswer),
+              correct: String(row.correct).toLowerCase() === "true"
+            });
+            existingIds.add(String(row.id));
+          }
+          state.sheetUrl = url.toString();
+          saveState();
+          renderProgress();
+          setSheetStatus("Verbunden. Das Tabellenblatt ist bereit und der Fortschritt wurde abgeglichen.", false, true);
+        } catch (error) {
+          setSheetStatus(error.message || "Verbindung fehlgeschlagen.", true);
+        }
+      }
+
+      function sendAttemptToSheet(attempt) {
+        if (!state.sheetUrl) return;
+        const body = new URLSearchParams({ payload: JSON.stringify(attempt) });
+        fetch(state.sheetUrl, { method: "POST", mode: "no-cors", body }).catch(() => {
+          setSheetStatus("Lokal gespeichert. Die Übertragung an Google Sheets ist fehlgeschlagen.", true);
+        });
+      }
+
+      childSelect.addEventListener("change", () => {
+        state.selectedChildId = childSelect.value;
+        saveState();
+        renderProgress();
+        nextTask();
+      });
+
+      document.querySelector("#add-child").addEventListener("click", () => {
+        const name = window.prompt("Wie heisst das Kind?");
+        if (name === null) return;
+        const cleanName = name.trim().slice(0, 40);
+        if (!cleanName) return;
+        const child = { id: makeId(), name: cleanName };
+        state.children.push(child);
+        state.selectedChildId = child.id;
+        saveState();
+        renderChildren();
+        renderProgress();
+        nextTask();
+      });
+
+      document.querySelector("#parent-toggle").addEventListener("click", event => {
+        parentPanel.hidden = !parentPanel.hidden;
+        event.currentTarget.setAttribute("aria-expanded", String(!parentPanel.hidden));
+      });
+
+      document.querySelectorAll('input[name="task-type"]').forEach(input => {
+        input.addEventListener("change", () => {
+          state.enabledTypes = [...document.querySelectorAll('input[name="task-type"]:checked')].map(checkbox => checkbox.value);
+          saveState();
+          nextTask();
+        });
+      });
+
+      document.querySelector("#difficulty").addEventListener("change", event => {
+        state.difficulty = event.currentTarget.value;
+        saveState();
+        nextTask();
+      });
+
+      sheetUrlInput.addEventListener("change", () => {
+        state.sheetUrl = sheetUrlInput.value.trim();
+        saveState();
+      });
+      document.querySelector("#connect-sheet").addEventListener("click", connectSheet);
+
+      answerForm.addEventListener("submit", event => {
+        event.preventDefault();
+        if (!currentTask || answerInput.value === "") return;
+        const givenAnswer = Number(answerInput.value);
+        const correct = givenAnswer === currentTask.answer;
+        const child = selectedChild();
+        const attempt = {
+          id: makeId(),
+          timestamp: new Date().toISOString(),
+          childId: child.id,
+          childName: child.name,
+          taskType: currentTask.type,
+          difficulty: state.difficulty,
+          question: currentTask.text,
+          expectedAnswer: currentTask.answer,
+          givenAnswer,
+          correct
+        };
+        state.attempts.push(attempt);
+        saveState();
+        renderProgress();
+        sendAttemptToSheet(attempt);
+        feedback.textContent = correct ? "Super gemacht! 🎉" : `Fast! Die richtige Antwort ist ${currentTask.answer}.`;
+        feedback.className = `feedback ${correct ? "good" : "try-again"}`;
+        window.setTimeout(nextTask, correct ? 850 : 1500);
+      });
+
+      renderChildren();
+      renderSettings();
+      renderProgress();
+      if (state.sheetUrl) setSheetStatus("Google-Sheets-Link gespeichert. Verbinde, um den Abgleich zu prüfen.");
+      nextTask();
+    })();
+  </script>
+</body>
+</html>
