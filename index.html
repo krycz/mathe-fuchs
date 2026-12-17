@@ -51,6 +51,8 @@
     .feedback { min-height: 30px; margin: 12px 0 0; font-weight: 700; }
     .feedback.good { color: var(--green); }
     .feedback.try-again { color: var(--red); }
+    .feedback-actions { margin-top: 8px; }
+    .feedback-actions[hidden] { display: none; }
     .empty-state { padding: 18px; border-radius: 14px; background: #f7f7ff; color: var(--ink-soft); }
     .progress { margin-top: 20px; padding: 20px; }
     .section-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
@@ -126,6 +128,9 @@
           <button class="button" type="submit">Prüfen</button>
         </form>
         <p class="feedback" id="feedback" aria-live="polite"></p>
+        <div class="feedback-actions" id="feedback-actions" hidden>
+          <button class="button secondary" id="next-task" type="button">Nächste Aufgabe</button>
+        </div>
       </div>
       <div class="empty-state" id="no-tasks" hidden>Bitte wähle im Elternbereich mindestens eine Aufgabenart aus.</div>
     </section>
@@ -195,10 +200,10 @@
         attempts: []
       };
       let state = loadState();
+      let sheetConnectionRequest = 0;
       if (!state.children.length) state.children = defaultState.children;
       if (!state.children.some(child => child.id === state.selectedChildId)) state.selectedChildId = state.children[0].id;
       let currentTask = null;
-      let nextTaskTimeout = null;
 
       const childSelect = document.querySelector("#child-select");
       const question = document.querySelector("#question");
@@ -206,6 +211,8 @@
       const answerForm = document.querySelector("#answer-form");
       const answerInput = document.querySelector("#answer");
       const feedback = document.querySelector("#feedback");
+      const feedbackActions = document.querySelector("#feedback-actions");
+      const nextTaskButton = document.querySelector("#next-task");
       const noTasks = document.querySelector("#no-tasks");
       const parentPanel = document.querySelector("#parent-panel");
       const sheetUrlInput = document.querySelector("#sheet-url");
@@ -259,13 +266,12 @@
       }
 
       function nextTask(focusAnswer = false) {
-        clearTimeout(nextTaskTimeout);
-        nextTaskTimeout = null;
         const available = state.enabledTypes.filter(type => Object.hasOwn(TASKS, type));
         noTasks.hidden = available.length > 0;
         document.querySelector("#task-area").hidden = available.length === 0;
         answerInput.disabled = false;
         answerForm.querySelector("button[type='submit']").disabled = false;
+        feedbackActions.hidden = true;
         if (!available.length) return;
         const type = available[randomInt(available.length - 1)];
         currentTask = { ...createTask(type), type };
@@ -385,6 +391,7 @@
           const callbackName = `matheFuchsCallback${makeId().replaceAll("-", "")}`;
           const script = document.createElement("script");
           const timeout = setTimeout(() => finish(new Error("Zeitüberschreitung beim Verbinden.")), 12000);
+          const readUrl = new URL(url.toString());
           function finish(error, result) {
             clearTimeout(timeout);
             delete window[callbackName];
@@ -393,15 +400,16 @@
             else resolve(result);
           }
           window[callbackName] = result => finish(null, result);
-          url.searchParams.set("action", "initialize");
-          url.searchParams.set("callback", callbackName);
+          readUrl.searchParams.set("action", "initialize");
+          readUrl.searchParams.set("callback", callbackName);
           script.onerror = () => finish(new Error("Das Google-Script ist nicht erreichbar."));
-          script.src = url.toString();
+          script.src = readUrl.toString();
           document.head.append(script);
         });
       }
 
       async function connectSheet() {
+        const requestId = ++sheetConnectionRequest;
         const raw = sheetUrlInput.value.trim();
         if (!raw) {
           state.sheetUrl = "";
@@ -413,6 +421,7 @@
           const url = trustedSheetUrl(raw);
           setSheetStatus("Verbinde und prüfe das Tabellenblatt …");
           const result = await initializeSheet(url);
+          if (requestId !== sheetConnectionRequest) return;
           if (!result || result.ok !== true || !Array.isArray(result.rows)) throw new Error(result?.error || "Die Antwort des Google-Scripts ist ungültig.");
           const remoteIds = new Set(result.rows.map(row => String(row.id)));
           const existingIds = new Set(state.attempts.map(item => item.id));
@@ -442,22 +451,58 @@
           state.sheetUrl = url.toString();
           saveState();
           renderChildren();
-          for (const attempt of state.attempts) {
-            if (!remoteIds.has(attempt.id)) sendAttemptToSheet(attempt);
-          }
           renderProgress();
-          setSheetStatus("Verbunden. Das Tabellenblatt ist bereit und der Fortschritt wurde abgeglichen.", false, true);
+          const missingAttempts = state.attempts.filter(attempt => !remoteIds.has(attempt.id));
+          if (missingAttempts.length) {
+            const uploaded = await Promise.all(missingAttempts.map(attempt => sendAttemptToSheet(attempt, url.toString(), requestId)));
+            if (requestId !== sheetConnectionRequest) return;
+            if (uploaded.every(Boolean)) {
+              setSheetStatus("Verbunden. Das Tabellenblatt ist bereit und der Fortschritt wurde abgeglichen.", false, true);
+            } else {
+              setSheetStatus("Verbunden, aber fehlende Antworten konnten noch nicht verifiziert werden. Sie bleiben lokal gespeichert und werden erneut versucht.", true);
+            }
+          } else {
+            setSheetStatus("Verbunden. Das Tabellenblatt ist bereit und der Fortschritt wurde abgeglichen.", false, true);
+          }
         } catch (error) {
-          setSheetStatus(error.message || "Verbindung fehlgeschlagen.", true);
+          if (requestId === sheetConnectionRequest) {
+            setSheetStatus(error.message || "Verbindung fehlgeschlagen.", true);
+          }
         }
       }
 
-      function sendAttemptToSheet(attempt) {
-        if (!state.sheetUrl) return;
+      function wait(milliseconds) {
+        return new Promise(resolve => window.setTimeout(resolve, milliseconds));
+      }
+
+      async function sendAttemptToSheet(attempt, url = state.sheetUrl, requestId = sheetConnectionRequest) {
+        if (!url || requestId !== sheetConnectionRequest || url !== state.sheetUrl) return false;
         const body = new URLSearchParams({ payload: JSON.stringify(attempt) });
-        fetch(state.sheetUrl, { method: "POST", mode: "no-cors", body }).catch(() => {
-          setSheetStatus("Lokal gespeichert. Die Übertragung an Google Sheets ist fehlgeschlagen.", true);
-        });
+        for (let attemptNumber = 1; attemptNumber <= 3; attemptNumber++) {
+          if (requestId !== sheetConnectionRequest || url !== state.sheetUrl) return false;
+          try {
+            await fetch(url, { method: "POST", mode: "no-cors", body });
+          } catch {
+            // A failed network request can still have reached the endpoint.
+          }
+          await wait(attemptNumber === 1 ? 700 : 1200);
+          if (requestId !== sheetConnectionRequest || url !== state.sheetUrl) return false;
+          try {
+            const result = await initializeSheet(new URL(url));
+            if (requestId !== sheetConnectionRequest || url !== state.sheetUrl) return false;
+            if (result?.ok === true && Array.isArray(result.rows) &&
+                result.rows.some(row => String(row.id) === String(attempt.id))) {
+              return true;
+            }
+          } catch {
+            // The next attempt includes another read and POST retry.
+          }
+          if (attemptNumber < 3) await wait(800);
+        }
+        if (requestId === sheetConnectionRequest && url === state.sheetUrl) {
+          setSheetStatus("Lokal gespeichert. Die Übertragung an Google Sheets konnte nicht verifiziert werden.", true);
+        }
+        return false;
       }
 
       childSelect.addEventListener("change", () => {
@@ -504,6 +549,7 @@
         setSheetStatus("Drücke Verbinden, um die geänderte Verbindung zu übernehmen.");
       });
       document.querySelector("#connect-sheet").addEventListener("click", connectSheet);
+      nextTaskButton.addEventListener("click", () => nextTask(true));
 
       answerForm.addEventListener("submit", event => {
         event.preventDefault();
@@ -528,10 +574,11 @@
         answerInput.disabled = true;
         answerForm.querySelector("button[type='submit']").disabled = true;
         renderProgress();
-        sendAttemptToSheet(attempt);
+        if (state.sheetUrl) void sendAttemptToSheet(attempt);
         feedback.textContent = correct ? "Super gemacht! 🎉" : `Fast! Die richtige Antwort ist ${currentTask.answer}.`;
         feedback.className = `feedback ${correct ? "good" : "try-again"}`;
-        nextTaskTimeout = window.setTimeout(() => nextTask(true), correct ? 850 : 1500);
+        feedbackActions.hidden = false;
+        nextTaskButton.focus({ preventScroll: true });
       });
 
       renderChildren();
