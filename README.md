@@ -17,7 +17,7 @@ Anschliessend `http://localhost:8000` öffnen. Kinder, Einstellungen und einzeln
 Die App braucht für das Schreiben und Lesen einer Tabelle einen kleinen Google-Apps-Script-Web-App-Endpunkt:
 
 1. Eine Google-Tabelle erstellen und über **Erweiterungen → Apps Script** das folgende Script einfügen.
-2. Unter **Bereitstellen → Neue Bereitstellung → Web-App** bereitstellen. Als ausführendes Konto das eigene Konto wählen. Den Zugriff so einstellen, wie es für die Familie passt; der App-Endpunkt muss im Browser erreichbar sein.
+2. Unter **Bereitstellen → Neue Bereitstellung → Web-App** bereitstellen. Als ausführendes Konto das eigene Konto wählen und den Zugriff auf **Jeder** (ohne Google-Anmeldung) setzen. Die aktuelle App sendet Uploads ohne Google-Anmeldedaten; eingeschränkte Bereitstellungen funktionieren deshalb nicht. Beachte den Datenschutzhinweis unten, bevor du den Endpunkt öffentlich bereitstellst.
 3. Die bereitgestellte Web-App-URL (endet auf `/exec`) im Elternbereich unter **Google-Sheets-Verbindung** einfügen und **Verbinden** drücken. Das Script erstellt das Blatt `Progress` und die Kopfzeile beim ersten Verbinden, wenn das Blatt noch leer ist.
 
 ```javascript
