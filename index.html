@@ -232,13 +232,51 @@
         return { ...defaultState, children: [...defaultState.children], attempts: [] };
       }
 
-      function saveState() {
+      function mergeRecords(persisted, current) {
+        const merged = new Map();
+        for (const record of [...(Array.isArray(persisted) ? persisted : []), ...current]) {
+          if (record && typeof record === "object" && record.id) merged.set(String(record.id), record);
+        }
+        return [...merged.values()];
+      }
+
+      function persistState() {
         try {
+          let persisted = {};
+          try {
+            persisted = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+          } catch { }
+          state.children = mergeRecords(persisted.children, state.children);
+          state.attempts = mergeRecords(persisted.attempts, state.attempts);
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
         } catch {
           setSheetStatus("Der Fortschritt konnte in diesem Browser nicht gespeichert werden.", true);
         }
       }
+
+      function saveState() {
+        if (navigator.locks?.request) {
+          navigator.locks.request(`${STORAGE_KEY}-write`, persistState).catch(() => {
+            setSheetStatus("Der Fortschritt konnte in diesem Browser nicht gespeichert werden.", true);
+          });
+        } else {
+          persistState();
+        }
+      }
+
+      window.addEventListener("storage", event => {
+        if (event.key !== STORAGE_KEY || !event.newValue) return;
+        try {
+          const persisted = JSON.parse(event.newValue);
+          state.children = mergeRecords(state.children, persisted.children);
+          state.attempts = mergeRecords(state.attempts, persisted.attempts);
+          if (!state.children.some(child => child.id === state.selectedChildId)) {
+            state.selectedChildId = state.children[0]?.id || "";
+          }
+          renderChildren();
+          renderProgress();
+        } catch { }
+      });
 
       function selectedChild() {
         return state.children.find(child => child.id === state.selectedChildId) || state.children[0];
