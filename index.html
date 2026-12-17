@@ -177,7 +177,7 @@
             <button class="button secondary" id="connect-sheet" type="button">Connect</button>
           </div>
           <p class="sheet-status" id="sheet-status" aria-live="polite"></p>
-          <p class="notice">The connection is stored in this browser. When you connect, an empty spreadsheet is initialized with column headers. See the README for Apps Script setup. Anyone with the script URL may be able to write to the sheet, so use first names only.</p>
+          <p class="notice">The connection is stored in this browser. A non-empty Children sheet manages the child selector; reconnect to apply changes. See the README for Apps Script setup. Anyone with the script URL may be able to access the sheet, so use first names only.</p>
         </div>
       </div>
     </section>
@@ -253,13 +253,15 @@
         difficulty: "easy",
         language: "de",
         sheetUrl: "",
+        sheetChildren: null,
         attempts: []
       };
       let state = loadState();
       let sheetConnectionRequest = 0;
       if (!Object.hasOwn(translations, state.language)) state.language = "de";
       if (!state.children.length) state.children = defaultState.children;
-      if (!state.children.some(child => child.id === state.selectedChildId)) state.selectedChildId = state.children[0].id;
+      if (!Array.isArray(state.sheetChildren) || !state.sheetChildren.length || !state.sheetUrl) state.sheetChildren = null;
+      if (!activeChildren().some(child => child.id === state.selectedChildId)) state.selectedChildId = activeChildren()[0].id;
       let currentTask = null;
 
       const childSelect = document.querySelector("#child-select");
@@ -357,16 +359,28 @@
           const persisted = JSON.parse(event.newValue);
           state.children = mergeRecords(state.children, persisted.children);
           state.attempts = mergeRecords(state.attempts, persisted.attempts);
-          if (!state.children.some(child => child.id === state.selectedChildId)) {
-            state.selectedChildId = state.children[0]?.id || "";
+          if (typeof persisted.sheetUrl === "string" && persisted.sheetUrl !== state.sheetUrl) {
+            sheetConnectionRequest++;
+            state.sheetUrl = persisted.sheetUrl;
+            sheetUrlInput.value = state.sheetUrl;
+            setSheetStatus(state.sheetUrl ? "Google Sheets URL saved. Connect to check synchronization." : "No Google Sheets connection configured.");
+          }
+          state.sheetChildren = state.sheetUrl && Array.isArray(persisted.sheetChildren) && persisted.sheetChildren.length ? persisted.sheetChildren : null;
+          if (!activeChildren().some(child => child.id === state.selectedChildId)) {
+            state.selectedChildId = activeChildren()[0].id;
+            nextTask();
           }
           renderChildren();
           renderProgress();
         } catch { }
       });
 
+      function activeChildren() {
+        return state.sheetChildren || state.children;
+      }
+
       function selectedChild() {
-        return state.children.find(child => child.id === state.selectedChildId) || state.children[0];
+        return activeChildren().find(child => child.id === state.selectedChildId) || activeChildren()[0];
       }
 
       function randomInt(max) {
@@ -410,13 +424,14 @@
 
       function renderChildren() {
         childSelect.replaceChildren();
-        for (const child of state.children) {
+        for (const child of activeChildren()) {
           const option = document.createElement("option");
           option.value = child.id;
           option.textContent = child.name === "Kind 1" && state.language === "en" ? "Child 1" : child.name;
           childSelect.append(option);
         }
         childSelect.value = state.selectedChildId;
+        document.querySelector("#add-child").hidden = !!state.sheetChildren;
       }
 
       function renderSettings() {
@@ -544,7 +559,12 @@
         const raw = sheetUrlInput.value.trim();
         if (!raw) {
           state.sheetUrl = "";
+          state.sheetChildren = null;
+          if (!activeChildren().some(child => child.id === state.selectedChildId)) state.selectedChildId = activeChildren()[0].id;
           saveState();
+          renderChildren();
+          renderProgress();
+          nextTask();
           setSheetStatus("No Google Sheets connection configured.");
           return;
         }
@@ -554,6 +574,14 @@
           const result = await initializeSheet(url);
           if (requestId !== sheetConnectionRequest) return;
           if (!result || result.ok !== true || !Array.isArray(result.rows)) throw new Error("The Google Apps Script returned an invalid response.");
+          if (result.children !== undefined && !Array.isArray(result.children)) throw new Error("The Google Apps Script returned an invalid child list.");
+          const sheetChildren = (result.children || []).map(child => ({
+            id: String(child?.id || "").trim(),
+            name: String(child?.name || "").trim().slice(0, 40)
+          }));
+          if (sheetChildren.some(child => !child.id || !child.name) || new Set(sheetChildren.map(child => child.id)).size !== sheetChildren.length) {
+            throw new Error("The Google Apps Script returned an invalid child list.");
+          }
           const remoteIds = new Set(result.rows.map(row => String(row.id)));
           const existingIds = new Set(state.attempts.map(item => item.id));
           const knownChildren = new Set(state.children.map(child => child.id));
@@ -580,9 +608,12 @@
             existingIds.add(String(row.id));
           }
           state.sheetUrl = url.toString();
+          state.sheetChildren = sheetChildren.length ? sheetChildren : null;
+          if (!activeChildren().some(child => child.id === state.selectedChildId)) state.selectedChildId = activeChildren()[0].id;
           saveState();
           renderChildren();
           renderProgress();
+          nextTask();
           const missingAttempts = state.attempts.filter(attempt => !remoteIds.has(attempt.id));
           if (missingAttempts.length) {
             const uploaded = await Promise.all(missingAttempts.map(attempt => sendAttemptToSheet(attempt, url.toString(), requestId)));
