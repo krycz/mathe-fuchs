@@ -1,24 +1,26 @@
 # Mathe-Fuchs
 
-Eine kleine, mobilfreundliche Rechen-App für die 1. Klasse. Die Aufgaben umfassen Plus, Minus und Zahlenfreunde; Eltern können Aufgabenarten und Schwierigkeit ohne Passwort einstellen. Mehrere Kinder können im Auswahlfeld geführt werden.
+A small, mobile-friendly arithmetic practice app for first grade in the Swiss school system. Exercises include addition, subtraction, and number bonds. Parents can configure exercise types and difficulty without a password, and can manage multiple children from the selector.
 
-## Starten
+The child-facing interface is German by default and can be switched to English. Parent settings, project documentation, and operational errors are in English.
 
-`index.html` kann direkt im Browser geöffnet oder über einen statischen Webserver bereitgestellt werden, zum Beispiel:
+## Getting started
+
+Open `index.html` directly in a browser or serve it with a static web server, for example:
 
 ```sh
 python3 -m http.server 8000
 ```
 
-Anschliessend `http://localhost:8000` öffnen. Kinder, Einstellungen und einzelne Antworten werden lokal im Browser gespeichert. Die Fortschrittsanzeige zeigt die Trefferquote der letzten sieben Tage und die Trefferquote je Aufgabenart.
+Then open `http://localhost:8000`. Children, settings, and individual answers are stored locally in the browser. The progress view shows the accuracy rate for the last seven days and for each exercise type.
 
-## Google Sheets verbinden (optional)
+## Optional: connect Google Sheets
 
-Die App braucht für das Schreiben und Lesen einer Tabelle einen kleinen Google-Apps-Script-Web-App-Endpunkt:
+To read and write progress to a spreadsheet, the app uses a Google Apps Script web app endpoint:
 
-1. Eine Google-Tabelle erstellen und über **Erweiterungen → Apps Script** das folgende Script einfügen.
-2. Unter **Bereitstellen → Neue Bereitstellung → Web-App** bereitstellen. Als ausführendes Konto das eigene Konto wählen und den Zugriff auf **Jeder** (ohne Google-Anmeldung) setzen. Die aktuelle App sendet Uploads ohne Google-Anmeldedaten; eingeschränkte Bereitstellungen funktionieren deshalb nicht. Beachte den Datenschutzhinweis unten, bevor du den Endpunkt öffentlich bereitstellst.
-3. Die bereitgestellte Web-App-URL (endet auf `/exec`) im Elternbereich unter **Google-Sheets-Verbindung** einfügen und **Verbinden** drücken. Das Script erstellt das Blatt `Progress` und die Kopfzeile beim ersten Verbinden, wenn das Blatt noch leer ist.
+1. Create a Google spreadsheet and add the following script through **Extensions → Apps Script**.
+2. Deploy it through **Deploy → New deployment → Web app**. Choose your own account as the executing account and set access to **Anyone** (without Google sign-in). The app sends uploads without Google credentials, so restricted deployments will not work. Read the privacy note below before making the endpoint public.
+3. Paste the deployed web app URL (ending in `/exec`) into **Google Sheets connection** in the parent settings and click **Connect**. On the first connection, the script creates the `Progress` sheet and header row if the sheet is empty.
 
 ```javascript
 const HEADERS = [
@@ -86,6 +88,6 @@ function doPost(e) {
 }
 ```
 
-When a Google Sheets link is added, existing local attempts are uploaded; subsequent answers are saved locally and sent to the sheet. Connecting also imports attempts already present in the sheet. The endpoint URL is saved in this browser's local storage (not a cookie); local practice works without a connection.
+When a Google Sheets URL is added, existing local attempts are uploaded; subsequent answers are saved locally and sent to the sheet. Connecting also imports attempts already present in the sheet. The endpoint URL is saved in this browser's local storage (not a cookie). Local practice works without a connection.
 
-**Privacy:** A publicly reachable Apps Script URL can be used by anyone who obtains it to read or add progress rows. Choose the most restrictive deployment access that works for your setup, avoid surnames or other sensitive information, and treat the URL as shareable data access. The parent settings in the app itself do not require a password.
+**Privacy:** Anyone who obtains a publicly reachable Apps Script URL may be able to read or add progress rows. Choose the most restrictive deployment access that works for your setup, avoid surnames or other sensitive information, and treat the URL as shareable data access. The parent settings in the app do not require a password.
