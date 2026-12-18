@@ -49,6 +49,14 @@
     .answer-form { display: flex; justify-content: center; gap: 10px; width: min(100%, 400px); margin: 0 auto; }
     .answer-form input { width: 150px; min-height: 58px; text-align: center; font-size: 1.65rem; font-weight: 700; }
     .answer-form .button { min-height: 58px; }
+    .twenty-field-toggle { margin-top: 16px; }
+    .twenty-field { width: min(100%, 360px); margin: 12px auto 0; }
+    .twenty-field[hidden] { display: none; }
+    .twenty-field-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) 5px repeat(5, minmax(0, 1fr)); gap: 5px; }
+    .counter { width: 100%; aspect-ratio: 1; padding: 0; border: 2px solid var(--purple); border-radius: 50%; background: white; }
+    .counter:nth-child(10n + 6) { grid-column: 7; }
+    .counter[aria-pressed="true"] { background: var(--purple); }
+    .counter:focus-visible { outline: 3px solid #a6a1ff; outline-offset: 2px; }
     .feedback { min-height: 30px; margin: 12px 0 0; font-weight: 700; }
     .feedback.good { color: var(--green); }
     .feedback.try-again { color: var(--red); }
@@ -131,6 +139,11 @@
           </label>
           <button class="button" id="check-answer" type="submit">Prüfen</button>
         </form>
+        <button class="button secondary small twenty-field-toggle" id="twenty-field-toggle" type="button" aria-expanded="false" aria-controls="twenty-field">Zwanzigerfeld zeigen</button>
+        <div class="twenty-field" id="twenty-field" hidden>
+          <p class="muted" id="twenty-field-help">Tippe auf die Kreise zum Zählen.</p>
+          <div class="twenty-field-grid" id="twenty-field-grid" role="group" aria-label="Zwanzigerfeld"></div>
+        </div>
         <p class="feedback" id="feedback" aria-live="polite"></p>
         <div class="feedback-actions" id="feedback-actions" hidden>
           <button class="button secondary" id="next-task" type="button">Nächste Aufgabe</button>
@@ -203,6 +216,11 @@
           answerLabel: "Deine Antwort",
           answerAria: "Antwort",
           checkAnswer: "Prüfen",
+          showTwentyField: "Zwanzigerfeld zeigen",
+          hideTwentyField: "Zwanzigerfeld verbergen",
+          twentyField: "Zwanzigerfeld",
+          twentyFieldHelp: "Tippe auf die Kreise zum Zählen.",
+          counter: "Kreis {number}",
           nextTask: "Nächste Aufgabe",
           noTasks: "Bitte wähle im Elternbereich mindestens eine Aufgabenart aus.",
           progressTitle: "Dein Fortschritt",
@@ -230,6 +248,11 @@
           answerLabel: "Your answer",
           answerAria: "Answer",
           checkAnswer: "Check",
+          showTwentyField: "Show twenty-frame",
+          hideTwentyField: "Hide twenty-frame",
+          twentyField: "Twenty-frame",
+          twentyFieldHelp: "Tap the circles to count.",
+          counter: "Circle {number}",
           nextTask: "Next exercise",
           noTasks: "Ask a parent to select at least one exercise type in the parent settings.",
           progressTitle: "Your progress",
@@ -267,6 +290,19 @@
       const taskType = document.querySelector("#task-type");
       const answerForm = document.querySelector("#answer-form");
       const answerInput = document.querySelector("#answer");
+      const twentyField = document.querySelector("#twenty-field");
+      const twentyFieldToggle = document.querySelector("#twenty-field-toggle");
+      const twentyFieldGrid = document.querySelector("#twenty-field-grid");
+      for (let number = 1; number <= 20; number++) {
+        const counter = document.createElement("button");
+        counter.type = "button";
+        counter.className = "counter";
+        counter.setAttribute("aria-pressed", "false");
+        counter.addEventListener("click", () => {
+          counter.setAttribute("aria-pressed", String(counter.getAttribute("aria-pressed") !== "true"));
+        });
+        twentyFieldGrid.append(counter);
+      }
       const feedback = document.querySelector("#feedback");
       const feedbackActions = document.querySelector("#feedback-actions");
       const nextTaskButton = document.querySelector("#next-task");
@@ -278,6 +314,12 @@
 
       function text(key, values = {}) {
         return translations[state.language][key].replace(/\{(\w+)\}/g, (_, name) => values[name] ?? "");
+      }
+
+      function showTwentyField(show) {
+        twentyField.hidden = !show;
+        twentyFieldToggle.setAttribute("aria-expanded", String(show));
+        twentyFieldToggle.textContent = text(show ? "hideTwentyField" : "showTwentyField");
       }
 
       function applyLanguage() {
@@ -295,6 +337,12 @@
         document.querySelector("#answer-label").textContent = language.answerLabel;
         answerInput.setAttribute("aria-label", language.answerAria);
         document.querySelector("#check-answer").textContent = language.checkAnswer;
+        showTwentyField(!twentyField.hidden);
+        document.querySelector("#twenty-field-help").textContent = language.twentyFieldHelp;
+        twentyFieldGrid.setAttribute("aria-label", language.twentyField);
+        [...twentyFieldGrid.children].forEach((counter, index) => {
+          counter.setAttribute("aria-label", text("counter", { number: index + 1 }));
+        });
         nextTaskButton.textContent = language.nextTask;
         noTasks.textContent = language.noTasks;
         document.querySelector("#progress-title").textContent = language.progressTitle;
@@ -392,6 +440,8 @@
 
       function nextTask(focusAnswer = false) {
         const available = state.enabledTypes.filter(type => TASKS.includes(type));
+        showTwentyField(false);
+        [...twentyFieldGrid.children].forEach(counter => counter.setAttribute("aria-pressed", "false"));
         noTasks.hidden = available.length > 0;
         document.querySelector("#task-area").hidden = available.length === 0;
         answerInput.disabled = false;
@@ -687,6 +737,7 @@
         setSheetStatus("Click Connect to apply the updated connection.");
       });
       document.querySelector("#connect-sheet").addEventListener("click", connectSheet);
+      twentyFieldToggle.addEventListener("click", () => showTwentyField(twentyField.hidden));
       nextTaskButton.addEventListener("click", () => nextTask(true));
 
       answerForm.addEventListener("submit", event => {
@@ -715,6 +766,7 @@
         if (state.sheetUrl) void sendAttemptToSheet(attempt);
         feedback.textContent = correct ? text("correct") : text("incorrect", { answer: currentTask.answer });
         feedback.className = `feedback ${correct ? "good" : "try-again"}`;
+        if (!correct) showTwentyField(true);
         feedbackActions.hidden = false;
         nextTaskButton.focus({ preventScroll: true });
       });
