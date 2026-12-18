@@ -359,8 +359,11 @@
           const persisted = JSON.parse(event.newValue);
           state.children = mergeRecords(state.children, persisted.children);
           state.attempts = mergeRecords(state.attempts, persisted.attempts);
-          if (typeof persisted.sheetUrl === "string" && persisted.sheetUrl !== state.sheetUrl) {
+          if (typeof persisted.sheetUrl === "string" &&
+              (persisted.sheetUrl !== state.sheetUrl || JSON.stringify(persisted.sheetChildren ?? null) !== JSON.stringify(state.sheetChildren))) {
             sheetConnectionRequest++;
+          }
+          if (typeof persisted.sheetUrl === "string" && persisted.sheetUrl !== state.sheetUrl) {
             state.sheetUrl = persisted.sheetUrl;
             sheetUrlInput.value = state.sheetUrl;
             setSheetStatus(state.sheetUrl ? "Google Sheets URL saved. Connect to check synchronization." : "No Google Sheets connection configured.");
