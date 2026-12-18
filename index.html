@@ -49,6 +49,10 @@
     .answer-form { display: flex; justify-content: center; gap: 10px; width: min(100%, 400px); margin: 0 auto; }
     .answer-form input { width: 150px; min-height: 58px; text-align: center; font-size: 1.65rem; font-weight: 700; }
     .answer-form .button { min-height: 58px; }
+    .keypad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; width: min(100%, 260px); margin: 14px auto 0; }
+    .keypad .button { min-height: 48px; font-size: 1.25rem; }
+    .keypad .zero { grid-column: 2; }
+    .keypad .button:disabled { opacity: .5; cursor: default; }
     .twenty-field-toggle { margin-top: 16px; }
     .twenty-field { width: min(100%, 360px); margin: 12px auto 0; }
     .twenty-field[hidden] { display: none; }
@@ -58,6 +62,7 @@
     .counter[aria-pressed="true"] { background: var(--purple); }
     .counter:focus-visible { outline: 3px solid #a6a1ff; outline-offset: 2px; }
     .feedback { min-height: 30px; margin: 12px 0 0; font-weight: 700; }
+    .feedback:empty { display: none; }
     .feedback.good { color: var(--green); }
     .feedback.try-again { color: var(--red); }
     .feedback-actions { margin-top: 8px; }
@@ -93,7 +98,7 @@
     @media (max-width: 440px) {
       .page { width: min(100% - 20px, 720px); padding-top: 14px; }
       .brand-mark { width: 40px; height: 40px; }
-      .topbar { margin-bottom: 15px; }
+      .topbar { flex-wrap: wrap; margin-bottom: 15px; }
       .top-actions > .button { padding-inline: 12px; }
       .child-row { gap: 7px; }
       .child-row .button { padding-inline: 10px; }
@@ -139,14 +144,27 @@
           </label>
           <button class="button" id="check-answer" type="submit">Prüfen</button>
         </form>
+        <p class="feedback" id="feedback" aria-live="polite"></p>
+        <div class="feedback-actions" id="feedback-actions" hidden>
+          <button class="button secondary" id="next-task" type="button">Nächste Aufgabe</button>
+        </div>
+        <fieldset class="keypad" id="keypad" aria-label="Zahlenfeld">
+          <button class="button secondary" type="button" data-digit="1">1</button>
+          <button class="button secondary" type="button" data-digit="2">2</button>
+          <button class="button secondary" type="button" data-digit="3">3</button>
+          <button class="button secondary" type="button" data-digit="4">4</button>
+          <button class="button secondary" type="button" data-digit="5">5</button>
+          <button class="button secondary" type="button" data-digit="6">6</button>
+          <button class="button secondary" type="button" data-digit="7">7</button>
+          <button class="button secondary" type="button" data-digit="8">8</button>
+          <button class="button secondary" type="button" data-digit="9">9</button>
+          <button class="button secondary zero" type="button" data-digit="0">0</button>
+          <button class="button secondary" id="delete-digit" type="button" aria-label="Letzte Ziffer löschen">⌫</button>
+        </fieldset>
         <button class="button secondary small twenty-field-toggle" id="twenty-field-toggle" type="button" aria-expanded="false" aria-controls="twenty-field">Zwanzigerfeld zeigen</button>
         <div class="twenty-field" id="twenty-field" hidden>
           <p class="muted" id="twenty-field-help">Tippe auf die Kreise zum Zählen.</p>
           <div class="twenty-field-grid" id="twenty-field-grid" role="group" aria-label="Zwanzigerfeld"></div>
-        </div>
-        <p class="feedback" id="feedback" aria-live="polite"></p>
-        <div class="feedback-actions" id="feedback-actions" hidden>
-          <button class="button secondary" id="next-task" type="button">Nächste Aufgabe</button>
         </div>
       </div>
       <div class="empty-state" id="no-tasks" hidden>Bitte wähle im Elternbereich mindestens eine Aufgabenart aus.</div>
@@ -216,6 +234,8 @@
           answerLabel: "Deine Antwort",
           answerAria: "Antwort",
           checkAnswer: "Prüfen",
+          keypad: "Zahlenfeld",
+          deleteDigit: "Letzte Ziffer löschen",
           showTwentyField: "Zwanzigerfeld zeigen",
           hideTwentyField: "Zwanzigerfeld verbergen",
           twentyField: "Zwanzigerfeld",
@@ -248,6 +268,8 @@
           answerLabel: "Your answer",
           answerAria: "Answer",
           checkAnswer: "Check",
+          keypad: "Number pad",
+          deleteDigit: "Delete last digit",
           showTwentyField: "Show twenty-frame",
           hideTwentyField: "Hide twenty-frame",
           twentyField: "Twenty-frame",
@@ -292,6 +314,7 @@
       const taskType = document.querySelector("#task-type");
       const answerForm = document.querySelector("#answer-form");
       const answerInput = document.querySelector("#answer");
+      const keypad = document.querySelector("#keypad");
       const twentyField = document.querySelector("#twenty-field");
       const twentyFieldToggle = document.querySelector("#twenty-field-toggle");
       const twentyFieldGrid = document.querySelector("#twenty-field-grid");
@@ -339,6 +362,8 @@
         document.querySelector("#answer-label").textContent = language.answerLabel;
         answerInput.setAttribute("aria-label", language.answerAria);
         document.querySelector("#check-answer").textContent = language.checkAnswer;
+        keypad.setAttribute("aria-label", language.keypad);
+        document.querySelector("#delete-digit").setAttribute("aria-label", language.deleteDigit);
         showTwentyField(!twentyField.hidden);
         document.querySelector("#twenty-field-help").textContent = language.twentyFieldHelp;
         twentyFieldGrid.setAttribute("aria-label", language.twentyField);
@@ -463,6 +488,7 @@
         document.querySelector("#task-area").hidden = available.length === 0;
         answerInput.disabled = false;
         answerForm.querySelector("button[type='submit']").disabled = false;
+        keypad.disabled = false;
         feedbackActions.hidden = true;
         if (!available.length) return;
         const type = available[randomInt(available.length - 1)];
@@ -472,7 +498,7 @@
         answerInput.value = "";
         feedback.textContent = "";
         feedback.className = "feedback";
-        if (focusAnswer) answerInput.focus({ preventScroll: true });
+        if (focusAnswer && !window.matchMedia("(pointer: coarse)").matches) answerInput.focus({ preventScroll: true });
       }
 
       function renderChildren() {
@@ -773,6 +799,11 @@
       document.querySelector("#connect-sheet").addEventListener("click", connectSheet);
       twentyFieldToggle.addEventListener("click", () => showTwentyField(twentyField.hidden));
       nextTaskButton.addEventListener("click", () => nextTask(true));
+      keypad.addEventListener("click", event => {
+        const digit = event.target.dataset.digit;
+        if (digit !== undefined) answerInput.value += digit;
+        else if (event.target.id === "delete-digit") answerInput.value = answerInput.value.slice(0, -1);
+      });
 
       answerForm.addEventListener("submit", event => {
         event.preventDefault();
@@ -796,6 +827,7 @@
         saveState();
         answerInput.disabled = true;
         answerForm.querySelector("button[type='submit']").disabled = true;
+        keypad.disabled = true;
         renderProgress();
         if (state.sheetUrl) void sendAttemptToSheet(attempt);
         feedback.textContent = correct ? text("correct") : text("incorrect", { answer: currentTask.answer });
