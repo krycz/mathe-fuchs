@@ -55,7 +55,9 @@
     .twenty-field-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) 5px repeat(5, minmax(0, 1fr)); gap: 5px; }
     .counter { width: 100%; aspect-ratio: 1; padding: 0; border: 2px solid var(--purple); border-radius: 50%; background: white; }
     .counter:nth-child(10n + 6) { grid-column: 7; }
-    .counter[aria-pressed="true"] { background: var(--purple); }
+    .counter[data-state="red"], .counter[data-state="crossed"] { border-color: #b52e35; background-color: #b52e35; }
+    .counter[data-state="blue"] { border-color: #185ab5; background-color: #185ab5; }
+    .counter[data-state="crossed"] { background-image: linear-gradient(45deg, transparent 46%, white 46%, white 54%, transparent 54%), linear-gradient(-45deg, transparent 46%, white 46%, white 54%, transparent 54%); }
     .counter:focus-visible { outline: 3px solid #a6a1ff; outline-offset: 2px; }
     .feedback { min-height: 30px; margin: 12px 0 0; font-weight: 700; }
     .feedback.good { color: var(--green); }
@@ -219,8 +221,10 @@
           showTwentyField: "Zwanzigerfeld zeigen",
           hideTwentyField: "Zwanzigerfeld verbergen",
           twentyField: "Zwanzigerfeld",
-          twentyFieldHelp: "Tippe auf die Kreise zum Zählen.",
-          counter: "Kreis {number}",
+          twentyFieldHelp: "Tippe auf die Kreise, um sie zu ändern.",
+          twentyFieldTooSmall: "Diese Aufgabe ist zu gross für das Zwanzigerfeld. Du kannst die Kreise selbst verwenden.",
+          counter: "Kreis {number}: {state}",
+          counterStates: { empty: "leer", red: "rot", blue: "blau", crossed: "rot, durchgestrichen" },
           nextTask: "Nächste Aufgabe",
           noTasks: "Bitte wähle im Elternbereich mindestens eine Aufgabenart aus.",
           progressTitle: "Dein Fortschritt",
@@ -251,8 +255,10 @@
           showTwentyField: "Show twenty-frame",
           hideTwentyField: "Hide twenty-frame",
           twentyField: "Twenty-frame",
-          twentyFieldHelp: "Tap the circles to count.",
-          counter: "Circle {number}",
+          twentyFieldHelp: "Tap the circles to change them.",
+          twentyFieldTooSmall: "This exercise is too large for the twenty-frame. You can use the circles yourself.",
+          counter: "Circle {number}: {state}",
+          counterStates: { empty: "empty", red: "red", blue: "blue", crossed: "red, crossed out" },
           nextTask: "Next exercise",
           noTasks: "Ask a parent to select at least one exercise type in the parent settings.",
           progressTitle: "Your progress",
@@ -299,9 +305,9 @@
         const counter = document.createElement("button");
         counter.type = "button";
         counter.className = "counter";
-        counter.setAttribute("aria-pressed", "false");
+        counter.dataset.state = "empty";
         counter.addEventListener("click", () => {
-          counter.setAttribute("aria-pressed", String(counter.getAttribute("aria-pressed") !== "true"));
+          setCounter(counter, counter.dataset.state === "empty" ? "blue" : "empty");
         });
         twentyFieldGrid.append(counter);
       }
@@ -316,6 +322,15 @@
 
       function text(key, values = {}) {
         return translations[state.language][key].replace(/\{(\w+)\}/g, (_, name) => values[name] ?? "");
+      }
+
+      function setCounter(counter, counterState) {
+        counter.dataset.state = counterState;
+        counter.setAttribute("aria-pressed", String(counterState !== "empty"));
+        counter.setAttribute("aria-label", text("counter", {
+          number: [...twentyFieldGrid.children].indexOf(counter) + 1,
+          state: translations[state.language].counterStates[counterState]
+        }));
       }
 
       function showTwentyField(show) {
@@ -340,11 +355,9 @@
         answerInput.setAttribute("aria-label", language.answerAria);
         document.querySelector("#check-answer").textContent = language.checkAnswer;
         showTwentyField(!twentyField.hidden);
-        document.querySelector("#twenty-field-help").textContent = language.twentyFieldHelp;
+        document.querySelector("#twenty-field-help").textContent = currentTask && currentTask.frameSize > 20 ? language.twentyFieldTooSmall : language.twentyFieldHelp;
         twentyFieldGrid.setAttribute("aria-label", language.twentyField);
-        [...twentyFieldGrid.children].forEach((counter, index) => {
-          counter.setAttribute("aria-label", text("counter", { number: index + 1 }));
-        });
+        [...twentyFieldGrid.children].forEach(counter => setCounter(counter, counter.dataset.state));
         nextTaskButton.textContent = language.nextTask;
         noTasks.textContent = language.noTasks;
         document.querySelector("#progress-title").textContent = language.progressTitle;
@@ -443,22 +456,22 @@
         if (type === "addition") {
           const left = randomInt(max);
           const right = randomInt(max - left);
-          return { text: `${left} + ${right} = ?`, answer: left + right };
+          return { text: `${left} + ${right} = ?`, answer: left + right, left, right, frameSize: left + right };
         }
         if (type === "subtraction") {
           const left = randomInt(max);
           const right = randomInt(left);
-          return { text: `${left} − ${right} = ?`, answer: left - right };
+          return { text: `${left} − ${right} = ?`, answer: left - right, left, right, frameSize: left };
         }
         const target = state.difficulty === "easy" ? 10 : max;
         const left = randomInt(target);
-        return { text: `${left} + ? = ${target}`, answer: target - left };
+        return { text: `${left} + ? = ${target}`, answer: target - left, left, frameSize: target };
       }
 
       function nextTask(focusAnswer = false) {
         const available = state.enabledTypes.filter(type => TASKS.includes(type));
         showTwentyField(false);
-        [...twentyFieldGrid.children].forEach(counter => counter.setAttribute("aria-pressed", "false"));
+        [...twentyFieldGrid.children].forEach(counter => setCounter(counter, "empty"));
         noTasks.hidden = available.length > 0;
         document.querySelector("#task-area").hidden = available.length === 0;
         answerInput.disabled = false;
@@ -467,6 +480,18 @@
         if (!available.length) return;
         const type = available[randomInt(available.length - 1)];
         currentTask = { ...createTask(type), type };
+        document.querySelector("#twenty-field-help").textContent = text(currentTask.frameSize > 20 ? "twentyFieldTooSmall" : "twentyFieldHelp");
+        if (currentTask.frameSize <= 20) {
+          [...twentyFieldGrid.children].forEach((counter, index) => {
+            let counterState = "empty";
+            if (index < currentTask.left) {
+              counterState = type === "subtraction" && index >= currentTask.left - currentTask.right ? "crossed" : "red";
+            } else if (type === "addition" && index < currentTask.frameSize) {
+              counterState = "blue";
+            }
+            setCounter(counter, counterState);
+          });
+        }
         taskType.textContent = translations[state.language].taskType[type];
         question.textContent = currentTask.text;
         answerInput.value = "";
