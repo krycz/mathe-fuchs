@@ -14,6 +14,8 @@ python3 -m http.server 8000
 
 Then open `http://localhost:8000`. Children, settings, and individual answers are stored locally in the browser. The progress view shows the accuracy rate for the last seven days and for each exercise type.
 
+Enter answers using the number buttons or a keyboard. Use ⌫ to remove the last digit, then select **Prüfen** (or **Check**) to submit.
+
 The twenty-frame is hidden at the start of each exercise. Children can show it whenever they need it, and it also appears after an incorrect answer. Tap its circles to mark them for counting.
 
 ## Optional: connect Google Sheets
