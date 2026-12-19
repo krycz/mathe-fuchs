@@ -14,7 +14,7 @@ python3 -m http.server 8000
 
 Then open `http://localhost:8000`. Children, settings, and individual answers are stored locally in the browser. The progress view shows the accuracy rate for the last seven days and for each exercise type.
 
-The twenty-frame is hidden at the start of each exercise. Children can show it whenever they need it, and it also appears after an incorrect answer. Tap its circles to mark them for counting.
+The twenty-frame is hidden at the start of each exercise. Children can show it whenever they need it, and it also appears after an incorrect answer. It shows addition as red and blue groups, subtraction as red counters with the removed counters crossed out, and number bonds as the known red group. Exercises larger than 20 start with a blank frame instead. Tap its circles to change them for counting.
 
 ## Optional: connect Google Sheets
 
