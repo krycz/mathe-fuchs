@@ -1,0 +1,174 @@
+rules_version = '2';
+
+// Assumed Data Model:
+//   Collection /families/{userId} (ID: Firebase Auth UID) ->
+//     uid: string (required, immutable, == userId, <= 128),
+//     lang: string (required, 'de' | 'en'),
+//     selectedChildId: string (required, <= 128),
+//     createdAt: timestamp (required, immutable),
+//     updatedAt: timestamp (required)
+//   Collection /children/{childId} (ID: auto-generated) ->
+//     ownerId: string (required, immutable, == request.auth.uid, <= 128),
+//     name: string (required, 1..40),
+//     avatar: string (required, 1..16),
+//     stars: int (required, 0..1000000),
+//     streak: int (required, 0..100000),
+//     bestStreak: int (required, 0..100000),
+//     settings: map (required: difficulty in [1,2,3], allowBridging: bool, categories: map of 6 category booleans),
+//     createdAt: timestamp (required, immutable),
+//     updatedAt: timestamp (required)
+//   Collection /attempts/{attemptId} (ID: auto-generated) ->
+//     ownerId: string (required, immutable, == request.auth.uid, <= 128),
+//     childId: string (required, immutable, 1..128, must reference existing child owned by caller),
+//     childName: string (required, 1..40),
+//     category: string (required, enum of 6 keys),
+//     difficulty: int (required, 1..3),
+//     question: string (required, 1..120),
+//     expectedAnswer: string (required, 1..20),
+//     firstTry: bool (required),
+//     attemptsCount: int (required, 1..100),
+//     durationSec: number (required, 0..3600),
+//     hintUsed: bool (required),
+//     createdAt: timestamp (required, immutable)
+//
+// Access Matrix:
+//   /families/{userId}:
+//     get, delete: owner (request.auth.uid == userId)
+//     list: denied
+//     create: owner, uid == userId, valid schema
+//     update: owner, uid & createdAt immutable, valid schema
+//   /children/{childId}:
+//     get, list, delete: owner (resource.data.ownerId == request.auth.uid)
+//     create: authenticated caller setting ownerId == request.auth.uid, valid schema
+//     update: owner, ownerId & createdAt immutable, valid schema
+//   /attempts/{attemptId}:
+//     get, list, delete: owner (resource.data.ownerId == request.auth.uid)
+//     create: authenticated caller setting ownerId == request.auth.uid, referencing own existing childId, valid schema
+//     update: denied (attempt logs are immutable)
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidFamily(data) {
+      return data.keys().hasAll(['uid', 'lang', 'selectedChildId', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['uid', 'lang', 'selectedChildId', 'createdAt', 'updatedAt'])
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.lang is string && data.lang in ['de', 'en']
+        && data.selectedChildId is string && data.selectedChildId.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategories(cats) {
+      return cats is map
+        && cats.keys().hasAll(['counting', 'bonds', 'addsub', 'doublehalf', 'compare', 'money'])
+        && cats.keys().hasOnly(['counting', 'bonds', 'addsub', 'doublehalf', 'compare', 'money'])
+        && cats.counting is bool
+        && cats.bonds is bool
+        && cats.addsub is bool
+        && cats.doublehalf is bool
+        && cats.compare is bool
+        && cats.money is bool;
+    }
+
+    function isValidChildSettings(settings) {
+      return settings is map
+        && settings.keys().hasAll(['difficulty', 'allowBridging', 'categories'])
+        && settings.keys().hasOnly(['difficulty', 'allowBridging', 'categories'])
+        && settings.difficulty is int && settings.difficulty >= 1 && settings.difficulty <= 3
+        && settings.allowBridging is bool
+        && isValidCategories(settings.categories);
+    }
+
+    function isValidChild(data) {
+      return data.keys().hasAll([
+          'ownerId', 'name', 'avatar', 'stars', 'streak', 'bestStreak', 'settings', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'name', 'avatar', 'stars', 'streak', 'bestStreak', 'settings', 'createdAt', 'updatedAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 40
+        && data.avatar is string && data.avatar.size() >= 1 && data.avatar.size() <= 16
+        && data.stars is int && data.stars >= 0 && data.stars <= 1000000
+        && data.streak is int && data.streak >= 0 && data.streak <= 100000
+        && data.bestStreak is int && data.bestStreak >= 0 && data.bestStreak <= 100000
+        && isValidChildSettings(data.settings)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidAttempt(data) {
+      return data.keys().hasAll([
+          'ownerId', 'childId', 'childName', 'category', 'difficulty',
+          'question', 'expectedAnswer', 'firstTry', 'attemptsCount',
+          'durationSec', 'hintUsed', 'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId', 'childId', 'childName', 'category', 'difficulty',
+          'question', 'expectedAnswer', 'firstTry', 'attemptsCount',
+          'durationSec', 'hintUsed', 'createdAt'
+        ])
+        && data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128
+        && data.childId is string && data.childId.size() >= 1 && data.childId.size() <= 128
+        && data.childName is string && data.childName.size() >= 1 && data.childName.size() <= 40
+        && data.category is string
+        && data.category in ['counting', 'bonds', 'addsub', 'doublehalf', 'compare', 'money']
+        && data.difficulty is int && data.difficulty >= 1 && data.difficulty <= 3
+        && data.question is string && data.question.size() >= 1 && data.question.size() <= 120
+        && data.expectedAnswer is string && data.expectedAnswer.size() >= 1 && data.expectedAnswer.size() <= 20
+        && data.firstTry is bool
+        && data.attemptsCount is int && data.attemptsCount >= 1 && data.attemptsCount <= 100
+        && data.durationSec is number && data.durationSec >= 0 && data.durationSec <= 3600
+        && data.hintUsed is bool
+        && data.createdAt is timestamp;
+    }
+
+    match /families/{userId} {
+      allow get, delete: if isOwner(userId);
+      allow list: if false;
+      allow create: if isOwner(userId)
+        && request.resource.data.uid == userId
+        && isValidFamily(request.resource.data);
+      allow update: if isOwner(userId)
+        && areImmutableFieldsUnchanged(['uid', 'createdAt'])
+        && isValidFamily(request.resource.data);
+    }
+
+    match /children/{childId} {
+      allow get, list, delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidChild(request.resource.data);
+      allow update: if isAuthenticated()
+        && resource.data.ownerId == request.auth.uid
+        && areImmutableFieldsUnchanged(['ownerId', 'createdAt'])
+        && isValidChild(request.resource.data);
+    }
+
+    match /attempts/{attemptId} {
+      allow get, list, delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow create: if isAuthenticated()
+        && request.resource.data.ownerId == request.auth.uid
+        && isValidAttempt(request.resource.data)
+        && exists(/databases/$(database)/documents/children/$(request.resource.data.childId))
+        && get(/databases/$(database)/documents/children/$(request.resource.data.childId)).data.ownerId == request.auth.uid;
+      allow update: if false;
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

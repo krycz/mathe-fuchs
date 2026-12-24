@@ -1,0 +1,60 @@
+@import "tailwindcss";
+
+@layer base {
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    min-height: 100dvh;
+    font-family: ui-rounded, "SF Pro Rounded", "Hiragino Maru Gothic ProN", "Quicksand", "Nunito", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+    background: linear-gradient(180deg, #fffbeb 0%, #fff7ed 48%, #f0f9ff 100%);
+    color: #1e293b;
+  }
+
+  button {
+    touch-action: manipulation;
+  }
+}
+
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+.safe-bottom {
+  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+}
+
+/* Crisp 5+5 Zwanzigerfeld grid where every single dot has identical dimensions */
+.twenty-frame-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) 10px repeat(5, minmax(0, 1fr));
+  gap: 5px;
+  align-items: center;
+}
+
+@media (min-width: 640px) {
+  .twenty-frame-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) 14px repeat(5, minmax(0, 1fr));
+    gap: 7px;
+  }
+}
+
+.twenty-frame-dot-right {
+  grid-column: 7;
+}
+
+@keyframes popIn {
+  0% {
+    opacity: 0;
+    transform: scale(0.95) translateY(4px);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) translateY(0);
+  }
+}
+
+.animate-pop-in {
+  animation: popIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}

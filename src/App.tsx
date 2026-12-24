@@ -1,0 +1,746 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { onAuthStateChanged, type User } from 'firebase/auth';
+import {
+  addDoc,
+  collection,
+  doc,
+  onSnapshot,
+  query,
+  serverTimestamp,
+  setDoc,
+  updateDoc,
+  where,
+  writeBatch,
+} from 'firebase/firestore';
+import { ExternalLink, LogIn } from 'lucide-react';
+import { Header } from './components/Header';
+import { ParentPanel } from './components/ParentPanel';
+import { PracticeView } from './components/PracticeView';
+import {
+  auth,
+  db,
+  getStandaloneUrl,
+  handleFirestoreError,
+  isEmbeddedIframe,
+  OperationType,
+  signInWithGoogle,
+  signOutUser,
+} from './firebase';
+import { TRANSLATIONS } from './i18n';
+import { generateProblem } from './math/generator';
+import {
+  DEFAULT_CHILD_SETTINGS,
+  type AttemptLog,
+  type ChildProfile,
+  type ChildSettings,
+  type FeedbackState,
+  type Language,
+  type Problem,
+} from './types';
+
+function makeGuestChild(): ChildProfile {
+  return {
+    id: 'preview-child',
+    ownerId: '',
+    name: 'Luca',
+    avatar: '🦊',
+    stars: 0,
+    streak: 0,
+    bestStreak: 0,
+    settings: {
+      difficulty: DEFAULT_CHILD_SETTINGS.difficulty,
+      allowBridging: DEFAULT_CHILD_SETTINGS.allowBridging,
+      categories: { ...DEFAULT_CHILD_SETTINGS.categories },
+    },
+    createdAt: null,
+    updatedAt: null,
+  };
+}
+
+export function App() {
+  const [user, setUser] = useState<User | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [lang, setLang] = useState<Language>('de');
+  const [mode, setMode] = useState<'practice' | 'parent'>('practice');
+  const [childrenList, setChildrenList] = useState<ChildProfile[]>([]);
+  const [selectedChildId, setSelectedChildId] = useState<string>('');
+  const [attempts, setAttempts] = useState<AttemptLog[]>([]);
+  const [isSyncing, setIsSyncing] = useState(false);
+  const [errorBanner, setErrorBanner] = useState<string | null>(null);
+  const [needsExternalBrowser, setNeedsExternalBrowser] = useState(false);
+
+  // Guest preview profile (strictly read-only in UI until user signs in on save)
+  const guestChild = useMemo(() => makeGuestChild(), []);
+  const activeChildren = user && childrenList.length > 0 ? childrenList : [guestChild];
+  const selectedChild =
+    activeChildren.find((c) => c.id === selectedChildId) ?? activeChildren[0];
+
+  const t = TRANSLATIONS[lang];
+
+  // Current exercise state
+  const [problem, setProblem] = useState<Problem>(() =>
+    generateProblem(DEFAULT_CHILD_SETTINGS)
+  );
+  const [userInput, setUserInput] = useState('');
+  const [showHint, setShowHint] = useState(false);
+  const [hintUsed, setHintUsed] = useState(false);
+  const [attemptsCount, setAttemptsCount] = useState(0);
+  const [feedback, setFeedback] = useState<FeedbackState | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const startTimeRef = useRef<number>(Date.now());
+  const seededUidRef = useRef<string | null>(null);
+  const familyExistsRef = useRef<boolean>(false);
+
+  useEffect(() => {
+    document.documentElement.lang = t.htmlLang;
+    document.title = `${t.appTitle} 1. Klasse`;
+  }, [t.htmlLang, t.appTitle]);
+
+  const startNewProblem = useCallback((settings: ChildSettings, prevQuestion?: string) => {
+    setProblem(generateProblem(settings, prevQuestion));
+    setUserInput('');
+    setShowHint(false);
+    setHintUsed(false);
+    setAttemptsCount(0);
+    setFeedback(null);
+    startTimeRef.current = Date.now();
+  }, []);
+
+  // Auth listener + gated Firestore realtime listeners
+  useEffect(() => {
+    let unsubFamily: (() => void) | null = null;
+    let unsubChildren: (() => void) | null = null;
+    let unsubAttempts: (() => void) | null = null;
+
+    const cleanupListeners = () => {
+      unsubFamily?.();
+      unsubChildren?.();
+      unsubAttempts?.();
+      unsubFamily = null;
+      unsubChildren = null;
+      unsubAttempts = null;
+    };
+
+    const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
+      cleanupListeners();
+      setUser(nextUser);
+      setAuthReady(true);
+
+      if (!nextUser) {
+        setChildrenList([]);
+        setAttempts([]);
+        setSelectedChildId('');
+        seededUidRef.current = null;
+        familyExistsRef.current = false;
+        return;
+      }
+
+      const uid = nextUser.uid;
+
+      // 1. Family preferences doc
+      unsubFamily = onSnapshot(
+        doc(db, 'families', uid),
+        (snap) => {
+          familyExistsRef.current = snap.exists();
+          if (snap.exists()) {
+            const data = snap.data();
+            if (data.lang === 'de' || data.lang === 'en') {
+              setLang(data.lang);
+            }
+            if (typeof data.selectedChildId === 'string' && data.selectedChildId) {
+              setSelectedChildId(data.selectedChildId);
+            }
+          }
+        },
+        (err) => {
+          setErrorBanner(err.message);
+          handleFirestoreError(err, OperationType.GET, `families/${uid}`);
+        }
+      );
+
+      // 2. Child profiles scoped strictly to ownerId == uid
+      const childrenQuery = query(
+        collection(db, 'children'),
+        where('ownerId', '==', uid)
+      );
+      unsubChildren = onSnapshot(
+        childrenQuery,
+        (snap) => {
+          const loaded: ChildProfile[] = snap.docs
+            .map((d) => {
+              const data = d.data();
+              return {
+                id: d.id,
+                ownerId: String(data.ownerId ?? uid),
+                name: String(data.name ?? 'Luca'),
+                avatar: String(data.avatar ?? '🦊'),
+                stars: Number(data.stars ?? 0),
+                streak: Number(data.streak ?? 0),
+                bestStreak: Number(data.bestStreak ?? 0),
+                settings: {
+                  difficulty: (data.settings?.difficulty === 2 || data.settings?.difficulty === 3
+                    ? data.settings.difficulty
+                    : 1) as 1 | 2 | 3,
+                  allowBridging: Boolean(data.settings?.allowBridging),
+                  categories: {
+                    counting: Boolean(data.settings?.categories?.counting ?? true),
+                    bonds: Boolean(data.settings?.categories?.bonds ?? true),
+                    addsub: Boolean(data.settings?.categories?.addsub ?? true),
+                    doublehalf: Boolean(data.settings?.categories?.doublehalf ?? true),
+                    compare: Boolean(data.settings?.categories?.compare ?? true),
+                    money: Boolean(data.settings?.categories?.money ?? true),
+                  },
+                },
+                createdAt: data.createdAt ?? null,
+                updatedAt: data.updatedAt ?? null,
+              };
+            })
+            .sort((a, b) => {
+              const ta = a.createdAt && typeof a.createdAt.toMillis === 'function' ? a.createdAt.toMillis() : 0;
+              const tb = b.createdAt && typeof b.createdAt.toMillis === 'function' ? b.createdAt.toMillis() : 0;
+              return ta - tb;
+            });
+
+          setChildrenList(loaded);
+
+          // Seed initial child & family doc once on first-ever sign-in
+          if (loaded.length === 0 && seededUidRef.current !== uid) {
+            seededUidRef.current = uid;
+            void (async () => {
+              try {
+                const ref = await addDoc(collection(db, 'children'), {
+                  ownerId: uid,
+                  name: 'Luca',
+                  avatar: '🦊',
+                  stars: 0,
+                  streak: 0,
+                  bestStreak: 0,
+                  settings: {
+                    difficulty: DEFAULT_CHILD_SETTINGS.difficulty,
+                    allowBridging: DEFAULT_CHILD_SETTINGS.allowBridging,
+                    categories: { ...DEFAULT_CHILD_SETTINGS.categories },
+                  },
+                  createdAt: serverTimestamp(),
+                  updatedAt: serverTimestamp(),
+                });
+                if (familyExistsRef.current) {
+                  await updateDoc(doc(db, 'families', uid), {
+                    selectedChildId: ref.id,
+                    updatedAt: serverTimestamp(),
+                  });
+                } else {
+                  await setDoc(doc(db, 'families', uid), {
+                    uid,
+                    lang,
+                    selectedChildId: ref.id,
+                    createdAt: serverTimestamp(),
+                    updatedAt: serverTimestamp(),
+                  });
+                  familyExistsRef.current = true;
+                }
+                setSelectedChildId(ref.id);
+              } catch (err) {
+                setErrorBanner(err instanceof Error ? err.message : String(err));
+              }
+            })();
+          }
+        },
+        (err) => {
+          setErrorBanner(err.message);
+          handleFirestoreError(err, OperationType.LIST, 'children');
+        }
+      );
+
+      // 3. Attempts log scoped strictly to ownerId == uid
+      const attemptsQuery = query(
+        collection(db, 'attempts'),
+        where('ownerId', '==', uid)
+      );
+      unsubAttempts = onSnapshot(
+        attemptsQuery,
+        (snap) => {
+          const loaded: AttemptLog[] = snap.docs
+            .map((d) => {
+              const data = d.data();
+              return {
+                id: d.id,
+                ownerId: String(data.ownerId ?? uid),
+                childId: String(data.childId ?? ''),
+                childName: String(data.childName ?? ''),
+                category: data.category,
+                difficulty: (data.difficulty === 2 || data.difficulty === 3 ? data.difficulty : 1) as 1 | 2 | 3,
+                question: String(data.question ?? ''),
+                expectedAnswer: String(data.expectedAnswer ?? ''),
+                firstTry: Boolean(data.firstTry),
+                attemptsCount: Number(data.attemptsCount ?? 1),
+                durationSec: Number(data.durationSec ?? 0),
+                hintUsed: Boolean(data.hintUsed),
+                createdAt: data.createdAt ?? null,
+              };
+            })
+            .sort((a, b) => {
+              const ta = a.createdAt && typeof a.createdAt.toMillis === 'function' ? a.createdAt.toMillis() : Date.now();
+              const tb = b.createdAt && typeof b.createdAt.toMillis === 'function' ? b.createdAt.toMillis() : Date.now();
+              return tb - ta;
+            });
+          setAttempts(loaded);
+        },
+        (err) => {
+          setErrorBanner(err.message);
+          handleFirestoreError(err, OperationType.LIST, 'attempts');
+        }
+      );
+    });
+
+    return () => {
+      cleanupListeners();
+      unsubAuth();
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const ensureSignedIn = useCallback(async (): Promise<User | null> => {
+    if (auth.currentUser) return auth.currentUser;
+    const res = await signInWithGoogle();
+    if (res.needsExternalBrowser) {
+      setNeedsExternalBrowser(true);
+    }
+    if (res.errorMessage) {
+      setErrorBanner(res.errorMessage);
+    } else {
+      setErrorBanner(null);
+    }
+    return res.user;
+  }, []);
+
+  const handleSignInClick = () => {
+    void ensureSignedIn();
+  };
+
+  const handleSignOutClick = async () => {
+    setErrorBanner(null);
+    await signOutUser();
+    setMode('practice');
+    startNewProblem(DEFAULT_CHILD_SETTINGS);
+  };
+
+  const upsertFamilyPrefs = useCallback(
+    async (uid: string, patch: { lang?: Language; selectedChildId?: string }) => {
+      if (familyExistsRef.current) {
+        await updateDoc(doc(db, 'families', uid), {
+          ...patch,
+          updatedAt: serverTimestamp(),
+        });
+      } else {
+        await setDoc(doc(db, 'families', uid), {
+          uid,
+          lang: patch.lang ?? lang,
+          selectedChildId:
+            patch.selectedChildId ??
+            (selectedChildId && selectedChildId !== 'preview-child' ? selectedChildId : ''),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+        familyExistsRef.current = true;
+      }
+    },
+    [lang, selectedChildId]
+  );
+
+  const handleToggleLang = async () => {
+    const nextLang: Language = lang === 'de' ? 'en' : 'de';
+    setLang(nextLang);
+    if (!auth.currentUser) return;
+    const uid = auth.currentUser.uid;
+    setIsSyncing(true);
+    try {
+      await upsertFamilyPrefs(uid, { lang: nextLang });
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : String(err));
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleSelectChild = async (childId: string) => {
+    setSelectedChildId(childId);
+    const nextChild = childrenList.find((c) => c.id === childId);
+    if (nextChild) {
+      startNewProblem(nextChild.settings);
+    }
+    if (!auth.currentUser) return;
+    const uid = auth.currentUser.uid;
+    try {
+      await upsertFamilyPrefs(uid, { selectedChildId: childId });
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : String(err));
+    }
+  };
+
+  const handleAddChild = async (name: string, avatar: string) => {
+    const currentUser = await ensureSignedIn();
+    if (!currentUser) return;
+    setIsSyncing(true);
+    setErrorBanner(null);
+    try {
+      const ref = await addDoc(collection(db, 'children'), {
+        ownerId: currentUser.uid,
+        name: name.trim().slice(0, 40),
+        avatar,
+        stars: 0,
+        streak: 0,
+        bestStreak: 0,
+        settings: {
+          difficulty: DEFAULT_CHILD_SETTINGS.difficulty,
+          allowBridging: DEFAULT_CHILD_SETTINGS.allowBridging,
+          categories: { ...DEFAULT_CHILD_SETTINGS.categories },
+        },
+        createdAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+      });
+      await upsertFamilyPrefs(currentUser.uid, { selectedChildId: ref.id });
+      setSelectedChildId(ref.id);
+      startNewProblem(DEFAULT_CHILD_SETTINGS);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : String(err));
+      handleFirestoreError(err, OperationType.CREATE, 'children');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleRenameChild = async (childId: string, name: string, avatar: string) => {
+    const currentUser = await ensureSignedIn();
+    if (!currentUser || childId === 'preview-child') return;
+    setIsSyncing(true);
+    try {
+      await updateDoc(doc(db, 'children', childId), {
+        name: name.trim().slice(0, 40),
+        avatar,
+        updatedAt: serverTimestamp(),
+      });
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : String(err));
+      handleFirestoreError(err, OperationType.UPDATE, `children/${childId}`);
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleDeleteChild = async (childId: string) => {
+    const currentUser = await ensureSignedIn();
+    if (!currentUser || childId === 'preview-child' || childrenList.length <= 1) return;
+    setIsSyncing(true);
+    try {
+      const batch = writeBatch(db);
+      const related = attempts.filter((a) => a.childId === childId);
+      for (const a of related.slice(0, 400)) {
+        batch.delete(doc(db, 'attempts', a.id));
+      }
+      batch.delete(doc(db, 'children', childId));
+      await batch.commit();
+      if (selectedChildId === childId) {
+        const remaining = childrenList.find((c) => c.id !== childId);
+        if (remaining) {
+          setSelectedChildId(remaining.id);
+          startNewProblem(remaining.settings);
+        }
+      }
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : String(err));
+      handleFirestoreError(err, OperationType.DELETE, `children/${childId}`);
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleUpdateChildSettings = async (childId: string, settings: ChildSettings) => {
+    const currentUser = await ensureSignedIn();
+    if (!currentUser || childId === 'preview-child') return;
+    setIsSyncing(true);
+    try {
+      await updateDoc(doc(db, 'children', childId), {
+        settings,
+        updatedAt: serverTimestamp(),
+      });
+      if (childId === selectedChild.id) {
+        startNewProblem(settings);
+      }
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : String(err));
+      handleFirestoreError(err, OperationType.UPDATE, `children/${childId}`);
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleClearHistory = async (targetChildId: string | 'all') => {
+    const currentUser = await ensureSignedIn();
+    if (!currentUser) return;
+    setIsSyncing(true);
+    try {
+      const matchingAttempts =
+        targetChildId === 'all'
+          ? attempts
+          : attempts.filter((a) => a.childId === targetChildId);
+
+      // Delete in chunks to stay under Firestore's 500-op batch limit
+      for (let i = 0; i < matchingAttempts.length; i += 400) {
+        const batch = writeBatch(db);
+        for (const a of matchingAttempts.slice(i, i + 400)) {
+          batch.delete(doc(db, 'attempts', a.id));
+        }
+        await batch.commit();
+      }
+
+      const targetChildren =
+        targetChildId === 'all'
+          ? childrenList
+          : childrenList.filter((c) => c.id === targetChildId);
+      for (const c of targetChildren) {
+        await updateDoc(doc(db, 'children', c.id), {
+          stars: 0,
+          streak: 0,
+          bestStreak: 0,
+          updatedAt: serverTimestamp(),
+        });
+      }
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : String(err));
+      handleFirestoreError(err, OperationType.DELETE, 'attempts');
+    } finally {
+      setIsSyncing(false);
+    }
+  };
+
+  const handleDigit = useCallback(
+    (digit: string) => {
+      if (feedback?.type === 'success') return;
+      setUserInput((prev) => (prev.length < 3 ? prev + digit : prev));
+    },
+    [feedback?.type]
+  );
+
+  const handleBackspace = useCallback(() => {
+    if (feedback?.type === 'success') return;
+    setUserInput((prev) => prev.slice(0, -1));
+  }, [feedback?.type]);
+
+  const handleToggleHint = () => {
+    setShowHint((prev) => {
+      if (!prev) setHintUsed(true);
+      return !prev;
+    });
+  };
+
+  const handleSubmitAnswer = useCallback(
+    async (overrideValue?: string) => {
+      if (submitting || feedback?.type === 'success') return;
+      const val = (overrideValue ?? userInput).trim();
+      if (!val) return;
+      if (overrideValue) setUserInput(overrideValue);
+
+      const nextAttempts = attemptsCount + 1;
+      setAttemptsCount(nextAttempts);
+
+      const isCorrect =
+        problem.inputType === 'compare'
+          ? val === problem.correctAnswer
+          : Number(val) === Number(problem.correctAnswer);
+
+      if (!isCorrect) {
+        setFeedback({ type: 'retry', message: t.tryAgain });
+        setUserInput('');
+        setShowHint(true);
+        setHintUsed(true);
+        if (auth.currentUser && selectedChild.id !== 'preview-child') {
+          void updateDoc(doc(db, 'children', selectedChild.id), {
+            streak: 0,
+            updatedAt: serverTimestamp(),
+          });
+        }
+        return;
+      }
+
+      const firstTry = nextAttempts === 1;
+      const praise = t.greatJob[Math.floor(Math.random() * t.greatJob.length)];
+      setFeedback({
+        type: 'success',
+        message: praise,
+        bonus: firstTry ? t.firstTryBonus : t.secondTryStar,
+      });
+
+      // Prompt Google Sign-In on first save if not signed in
+      const currentUser = await ensureSignedIn();
+      if (!currentUser) return;
+
+      const targetChild =
+        childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
+      if (!targetChild) return;
+
+      setSubmitting(true);
+      setIsSyncing(true);
+      try {
+        const durationSec = Math.max(
+          0.1,
+          Math.min(3600, Math.round(((Date.now() - startTimeRef.current) / 1000) * 10) / 10)
+        );
+        const nextStars = targetChild.stars + 1;
+        const nextStreak = firstTry ? targetChild.streak + 1 : 1;
+        const nextBestStreak = Math.max(targetChild.bestStreak, nextStreak);
+
+        await updateDoc(doc(db, 'children', targetChild.id), {
+          stars: nextStars,
+          streak: nextStreak,
+          bestStreak: nextBestStreak,
+          updatedAt: serverTimestamp(),
+        });
+
+        await addDoc(collection(db, 'attempts'), {
+          ownerId: currentUser.uid,
+          childId: targetChild.id,
+          childName: targetChild.name,
+          category: problem.category,
+          difficulty: problem.difficulty,
+          question: problem.questionText,
+          expectedAnswer: problem.correctAnswer,
+          firstTry,
+          attemptsCount: Math.min(100, nextAttempts),
+          durationSec,
+          hintUsed,
+          createdAt: serverTimestamp(),
+        });
+      } catch (err) {
+        setErrorBanner(err instanceof Error ? err.message : String(err));
+        handleFirestoreError(err, OperationType.CREATE, 'attempts');
+      } finally {
+        setSubmitting(false);
+        setIsSyncing(false);
+      }
+    },
+    [
+      attemptsCount,
+      childrenList,
+      ensureSignedIn,
+      feedback?.type,
+      hintUsed,
+      problem,
+      selectedChild.id,
+      selectedChildId,
+      submitting,
+      t,
+      userInput,
+    ]
+  );
+
+  const handleToggleMode = async () => {
+    if (mode === 'practice') {
+      const currentUser = await ensureSignedIn();
+      if (!currentUser) return;
+      setMode('parent');
+    } else {
+      setMode('practice');
+    }
+  };
+
+  return (
+    <div className="flex min-h-[100dvh] flex-col">
+      <Header
+        lang={lang}
+        t={t}
+        mode={mode}
+        user={user}
+        childrenList={activeChildren}
+        selectedChild={selectedChild}
+        isSyncing={isSyncing}
+        onToggleLang={() => void handleToggleLang()}
+        onToggleMode={() => void handleToggleMode()}
+        onSelectChild={(id) => void handleSelectChild(id)}
+        onAddChild={handleAddChild}
+        onSignIn={handleSignInClick}
+        onSignOut={() => void handleSignOutClick()}
+      />
+
+      {/* Sign-in prompt banner for guest preview mode */}
+      {authReady && !user && (
+        <div className="mx-auto mt-3 w-full max-w-3xl px-3 sm:px-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-sky-50/95 px-3.5 py-2.5 text-xs text-sky-950 shadow-xs sm:text-sm">
+            <span className="font-semibold">{t.guestPrompt}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleSignInClick}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-sky-700 active:scale-95"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                <span>{t.signIn}</span>
+              </button>
+              {(needsExternalBrowser || isEmbeddedIframe()) && (
+                <a
+                  href={getStandaloneUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-xs font-extrabold text-sky-900 hover:bg-sky-100"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>{t.openInBrowser}</span>
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Error banner */}
+      {errorBanner && (
+        <div className="mx-auto mt-3 w-full max-w-3xl px-3 sm:px-4">
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-900"
+          >
+            <span className="min-w-0 flex-1 break-words">{errorBanner}</span>
+            <button
+              type="button"
+              onClick={() => setErrorBanner(null)}
+              className="rounded-lg bg-rose-200 px-2 py-1 text-[11px] font-bold text-rose-900"
+            >
+              OK
+            </button>
+          </div>
+        </div>
+      )}
+
+      <main className="flex flex-1 flex-col">
+        {mode === 'practice' ? (
+          <PracticeView
+            t={t}
+            child={selectedChild}
+            problem={problem}
+            userInput={userInput}
+            showHint={showHint}
+            feedback={feedback}
+            submitting={submitting}
+            onDigit={handleDigit}
+            onBackspace={handleBackspace}
+            onSubmitAnswer={(v) => void handleSubmitAnswer(v)}
+            onToggleHint={handleToggleHint}
+            onNextProblem={() => startNewProblem(selectedChild.settings, problem.questionText)}
+          />
+        ) : (
+          <ParentPanel
+            t={t}
+            childrenList={activeChildren}
+            selectedChild={selectedChild}
+            attempts={attempts}
+            onSelectChild={(id) => void handleSelectChild(id)}
+            onUpdateChildSettings={handleUpdateChildSettings}
+            onAddChild={handleAddChild}
+            onRenameChild={handleRenameChild}
+            onDeleteChild={handleDeleteChild}
+            onClearHistory={handleClearHistory}
+          />
+        )}
+      </main>
+    </div>
+  );
+}

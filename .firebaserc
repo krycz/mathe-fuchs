@@ -1,0 +1,6 @@
+{
+  "projects": {
+    "default": "mathe-fuchs-ch",
+    "production": "mathe-fuchs-ch"
+  }
+}

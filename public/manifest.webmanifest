@@ -1,0 +1,19 @@
+{
+  "name": "Mathe-Fuchs 1. Klasse",
+  "short_name": "Mathe-Fuchs",
+  "description": "Spielerisch rechnen lernen für die 1. Klasse (Lehrplan 21).",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#fffbeb",
+  "theme_color": "#fffbeb",
+  "lang": "de-CH",
+  "icons": [
+    {
+      "src": "/fox-icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
