@@ -1,22 +1,27 @@
-# Mathe-Fuchs 1. Klasse (CH)
+# Mathe-Fuchs (CH • Lehrplan 21)
 
-A standalone, mobile-first math practice web app aligned with the Swiss **Lehrplan 21** 1st-grade curriculum. Built with React, TypeScript, Tailwind CSS v4, Express, Firebase Auth (Google Sign-In), and Firestore Enterprise.
+A standalone, mobile-first math practice web app aligned with the Swiss **Lehrplan 21** curriculum, featuring a modular curriculum registry supporting **1. Klasse** (Zyklus 1) and **3. Klasse** (Zyklus 2), extensible to additional grades and subjects.
 
-## Features
+## Modular Curricula
 
-- **6 Curriculum Categories:**
-  1. *Zählen & Mengen* (Counting & Quantities in the 20-frame)
-  2. *Verliebte Zahlen* (Number bonds to 10 & 20)
-  3. *Plus & Minus bis 20* (with optional *Zehnerübergang* / bridging 10 & missing operands)
-  4. *Verdoppeln & Halbieren* (Doubling & Halving)
-  5. *Zahlen vergleichen (`<`, `>`, `=`)* (Comparing numbers & expressions)
-  6. *Schweizer Geld (`CHF` / `Rp.`)* (Counting Swiss Francs & Rappen coins)
-- **3 Difficulty Levels:** Level 1 (up to 10, visual helper always shown), Level 2 (up to 20, optional bridging 10), Level 3 (bridging 10, missing operands, mental math).
-- **Interactive 20-Frame (*Zwanzigerfeld*):** Clean 5+5 split CSS grid where every dot keeps the exact same size on all screen widths. Children can tap empty circles to add helper markers while counting.
-- **Bilingual (`de-CH` / `en`):** Swiss German spelling (`ss`) by default, toggleable to English.
-- **Per-Child Cloud Persistence:** Each child profile stores its own difficulty level, bridging preference, active categories, stars, streak, best streak, and full attempt history synced across devices.
-- **Parent Controls (*Elternbereich*):** Passwordless by design—manage child profiles, configure per-child tasks & difficulty, view category/10-day analytics and weak-spot suggestions, and export CSV/TSV.
-- **Mobile-First & PWA-Ready:** Zero Google Sites chrome or floating overlays, responsive down to `320px`, safe-area padding, and home-screen installable manifest.
+Curricula live under `src/curricula/` and register via `src/curricula/registry.ts`. Each child profile is assigned a fixed grade (editable by parents in *Elternbereich*) with independent per-module settings.
+
+### 1. Klasse (Zyklus 1 — `math-g1`)
+- **6 Core Topics:** *Zählen & Mengen*, *Verliebte Zahlen*, *Plus & Minus bis 20*, *Verdoppeln & Halbieren*, *Zahlen vergleichen (`<`, `>`, `=`)*, *Schweizer Geld (`CHF` / `Rp.`)*.
+- **Visual Aids:** Interactive 20-frame (*Zwanzigerfeld*), doubling/halving rows, comparison dot bars, Swiss coins.
+
+### 3. Klasse (Zyklus 2 — `math-g3`)
+- **6 Core Topics (enabled by default):**
+  1. *Tausenderraum & Stellenwerte (`H`·`Z`·`E`)* — Dienes blocks, place-value composition, complements to `100` & `1'000`, number line, comparing up to `1'000`.
+  2. *Plus & Minus bis 1'000* — Step-by-step mental arithmetic across hundreds, missing operands, doubling & halving up to `1'000`.
+  3. *Kleines Einmaleins (`1×1`) & Zehnereinmaleins* — **Selectable `1×1` rows (`2er`–`10er`)** with quick presets (*Alle*, *Kernreihen 2/5/10*, *Knacknüsse 6–9*) and tens multiples (`6 · 70`).
+  4. *Division & Teilen mit Rest (`:`)* — Inverse division matching selected `1×1` rows, exact division, and two-box *Ergebnis + Rest* input.
+  5. *Schweizer Geld: Noten, Münzen & Rückgeld* — Banknotes (`10–200 Fr.`) & coins, Franc/Rappen conversion, making change.
+  6. *Grössen, Masse & Zeitspannen* — `mm`/`cm`/`m`/`km`, `g`/`kg`, `dl`/`l` conversions, analog clock reading, and elapsed time in minutes.
+- **3 Optional Lehrplan 21 Topics (toggleable in Parent Controls):**
+  7. *Formen, Körper & Symmetrie (`MA.2`)* — 3D solids (*Würfel, Quader, Pyramide, Zylinder, Kegel, Kugel*), mirror symmetry axes, dice mental geometry, isometric cube buildings.
+  8. *Zahlenmauern & Zahlenfolgen (`MA.1.B`)* — Swiss number pyramids and arithmetic/geometric sequences.
+  9. *Sachaufgaben & Säulendiagramme (`MA.3`)* — Everyday Swiss word problems and bar-chart reading/comparisons.
 
 ## Local Development
 
@@ -25,14 +30,12 @@ bun install
 bun run dev
 ```
 
-For production build and serving locally:
+Production build and local Express server (`PORT`, default `8080`):
 
 ```bash
 bun run build
 npm start
 ```
-
-The Express server listens on `PORT` (default `8080`) and serves the compiled SPA from `dist/`.
 
 ## Security Rules & Deployment
 

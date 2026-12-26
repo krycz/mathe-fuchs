@@ -1,8 +1,15 @@
 import { useState } from 'react';
 import { Flame, LogIn, LogOut, Plus, Settings, Star, ArrowLeft, Check, Cloud } from 'lucide-react';
 import type { User } from 'firebase/auth';
+import { CURRICULUM_LIST, getChildModule } from '../curricula/registry';
 import type { TranslationPack } from '../i18n';
-import { AVATAR_OPTIONS, type ChildProfile, type Language } from '../types';
+import {
+  AVATAR_OPTIONS,
+  type ChildProfile,
+  type GradeId,
+  type Language,
+  type SubjectId,
+} from '../types';
 
 interface HeaderProps {
   lang: Language;
@@ -15,12 +22,18 @@ interface HeaderProps {
   onToggleLang: () => void;
   onToggleMode: () => void;
   onSelectChild: (childId: string) => void;
-  onAddChild: (name: string, avatar: string) => Promise<boolean>;
+  onAddChild: (
+    name: string,
+    avatar: string,
+    grade: GradeId,
+    subject?: SubjectId
+  ) => Promise<boolean>;
   onSignIn: () => void;
   onSignOut: () => void;
 }
 
 export function Header({
+  lang,
   t,
   mode,
   user,
@@ -37,7 +50,10 @@ export function Header({
   const [showAddForm, setShowAddForm] = useState(false);
   const [newName, setNewName] = useState('');
   const [newAvatar, setNewAvatar] = useState<string>(AVATAR_OPTIONS[0]);
+  const [newGrade, setNewGrade] = useState<GradeId>(1);
   const [adding, setAdding] = useState(false);
+
+  const activeModule = getChildModule(selectedChild);
 
   const handleSubmitNewChild = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -45,7 +61,7 @@ export function Header({
     if (!cleaned || adding) return;
     setAdding(true);
     try {
-      const ok = await onAddChild(cleaned, newAvatar);
+      const ok = await onAddChild(cleaned, newAvatar, newGrade, 'math');
       if (ok) {
         setNewName('');
         setShowAddForm(false);
@@ -81,7 +97,7 @@ export function Header({
                 </span>
               </span>
               <span className="hidden text-[11px] font-semibold text-amber-700 sm:block">
-                {t.appSubtitle}
+                {activeModule.subtitle[lang]}
               </span>
             </span>
           </button>
@@ -140,10 +156,10 @@ export function Header({
           </div>
         </div>
 
-        {/* Row 2: Child selector + add + ALWAYS-VISIBLE stars & streak */}
+        {/* Row 2: Child selector + fixed grade badge + add + ALWAYS-VISIBLE stars & streak */}
         <div className="mt-2 flex items-center justify-between gap-2 border-t border-amber-100 pt-2">
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <div className="flex min-w-0 max-w-[200px] flex-1 items-center gap-1 rounded-xl border-2 border-sky-200 bg-sky-50 px-2 py-1 text-sky-950">
+            <div className="flex min-w-0 max-w-[230px] flex-1 items-center gap-1 rounded-xl border-2 border-sky-200 bg-sky-50 px-2 py-1 text-sky-950">
               <span className="shrink-0 text-sm" aria-hidden="true">
                 {selectedChild.avatar}
               </span>
@@ -153,11 +169,14 @@ export function Header({
                 aria-label={t.childSelectorAria}
                 className="min-w-0 flex-1 bg-transparent text-xs font-extrabold text-sky-950 focus:outline-none sm:text-sm"
               >
-                {childrenList.map((child) => (
-                  <option key={child.id} value={child.id}>
-                    {child.name}
-                  </option>
-                ))}
+                {childrenList.map((child) => {
+                  const mod = getChildModule(child);
+                  return (
+                    <option key={child.id} value={child.id}>
+                      {child.name} ({mod.gradeLabel[lang]})
+                    </option>
+                  );
+                })}
               </select>
             </div>
 
@@ -182,7 +201,11 @@ export function Header({
                   <Check className="h-3.5 w-3.5 text-emerald-600" />
                 )
               ) : null}
-              <span className={user ? (isSyncing ? 'text-amber-700' : 'text-emerald-700') : 'text-slate-500'}>
+              <span
+                className={
+                  user ? (isSyncing ? 'text-amber-700' : 'text-emerald-700') : 'text-slate-500'
+                }
+              >
                 {user ? (isSyncing ? t.syncingLabel : t.savedLabel) : t.guestBadge}
               </span>
             </span>
@@ -222,6 +245,26 @@ export function Header({
                 autoFocus
                 className="min-w-[120px] flex-1 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-sm font-semibold text-slate-900 focus:border-sky-500 focus:outline-none"
               />
+              <div className="flex items-center gap-1">
+                {CURRICULUM_LIST.map((mod) => {
+                  const selected = newGrade === mod.grade;
+                  return (
+                    <button
+                      key={mod.id}
+                      type="button"
+                      onClick={() => setNewGrade(mod.grade)}
+                      aria-pressed={selected}
+                      className={`rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition ${
+                        selected
+                          ? 'border-orange-500 bg-orange-500 text-white'
+                          : 'border-slate-300 bg-white text-slate-700 hover:bg-slate-50'
+                      }`}
+                    >
+                      {mod.gradeLabel[lang]}
+                    </button>
+                  );
+                })}
+              </div>
               <button
                 type="submit"
                 disabled={!newName.trim() || adding}
@@ -245,7 +288,7 @@ export function Header({
                   onClick={() => setNewAvatar(emoji)}
                   className={`flex h-8 w-8 items-center justify-center rounded-lg border text-base transition ${
                     newAvatar === emoji
-                      ? 'border-sky-500 bg-sky-200 scale-105'
+                      ? 'scale-105 border-sky-500 bg-sky-200'
                       : 'border-slate-200 bg-white hover:bg-slate-50'
                   }`}
                 >

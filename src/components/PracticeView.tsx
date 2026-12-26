@@ -1,48 +1,61 @@
 import { useEffect } from 'react';
 import { ArrowRight, Check, Delete, Lightbulb } from 'lucide-react';
+import { getChildModule, getTopicColor, getTopicCopy } from '../curricula/registry';
 import type { TranslationPack } from '../i18n';
-import {
-  CATEGORY_COLORS,
-  type ChildProfile,
-  type FeedbackState,
-  type Problem,
-} from '../types';
+import type { ChildProfile, FeedbackState, Language, Problem } from '../types';
 import { VisualAid } from './VisualAid';
 
+export type InputSlot = 'primary' | 'secondary';
+
 interface PracticeViewProps {
+  lang: Language;
   t: TranslationPack;
   child: ChildProfile;
   problem: Problem;
   userInput: string;
+  secondaryInput: string;
+  activeSlot: InputSlot;
   showHint: boolean;
   feedback: FeedbackState | null;
   submitting: boolean;
   onDigit: (digit: string) => void;
   onBackspace: () => void;
+  onSelectSlot: (slot: InputSlot) => void;
   onSubmitAnswer: (overrideValue?: string) => void;
   onToggleHint: () => void;
   onNextProblem: () => void;
 }
 
 export function PracticeView({
+  lang,
   t,
+  child,
   problem,
   userInput,
+  secondaryInput,
+  activeSlot,
   showHint,
   feedback,
   submitting,
   onDigit,
   onBackspace,
+  onSelectSlot,
   onSubmitAnswer,
   onToggleHint,
   onNextProblem,
 }: PracticeViewProps) {
   const isSuccess = feedback?.type === 'success';
   const isRetry = feedback?.type === 'retry';
-  const showVisual =
-    problem.visual.alwaysShow || showHint || isRetry || isSuccess;
+  const showVisual = problem.visual.alwaysShow || showHint || isRetry || isSuccess;
   const showSecondary = showHint || isSuccess;
-  const catColor = CATEGORY_COLORS[problem.category];
+  const catColor = getTopicColor(problem.category);
+  const catCopy = getTopicCopy(problem.category, lang);
+  const activeModule = getChildModule(child);
+
+  const canSubmitNumber =
+    problem.inputType === 'quotientRemainder'
+      ? userInput.trim().length > 0 && secondaryInput.trim().length > 0
+      : userInput.trim().length > 0;
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -66,55 +79,181 @@ export function PracticeView({
         }
         return;
       }
-      if (problem.inputType === 'number') {
+
+      const blurFocusedTrigger = () => {
+        if (
+          document.activeElement instanceof HTMLElement &&
+          document.activeElement.closest('button, a, [role="button"]')
+        ) {
+          document.activeElement.blur();
+        }
+      };
+
+      if (problem.inputType === 'compare') {
+        if (['<', '=', '>'].includes(e.key)) {
+          e.preventDefault();
+          blurFocusedTrigger();
+          onSubmitAnswer(e.key);
+        }
+        return;
+      }
+
+      if (problem.inputType === 'choice' && problem.choices) {
+        if (/^[1-4]$/.test(e.key)) {
+          const idx = Number(e.key) - 1;
+          if (idx >= 0 && idx < problem.choices.length) {
+            e.preventDefault();
+            blurFocusedTrigger();
+            onSubmitAnswer(problem.choices[idx].value);
+          }
+        }
+        return;
+      }
+
+      if (problem.inputType === 'quotientRemainder') {
         if (/^[0-9]$/.test(e.key)) {
           e.preventDefault();
+          blurFocusedTrigger();
           onDigit(e.key);
         } else if (e.key === 'Backspace') {
           e.preventDefault();
+          blurFocusedTrigger();
           onBackspace();
+        } else if (
+          e.key === ' ' ||
+          e.key === 'r' ||
+          e.key === 'R' ||
+          e.key === 'ArrowRight' ||
+          e.key === 'ArrowLeft'
+        ) {
+          e.preventDefault();
+          blurFocusedTrigger();
+          onSelectSlot(activeSlot === 'primary' ? 'secondary' : 'primary');
         } else if (e.key === 'Enter') {
           e.preventDefault();
-          onSubmitAnswer();
+          if (activeSlot === 'primary' && userInput && !secondaryInput) {
+            onSelectSlot('secondary');
+          } else {
+            onSubmitAnswer();
+          }
         }
-      } else {
-        if (['<', '=', '>'].includes(e.key)) {
-          e.preventDefault();
-          onSubmitAnswer(e.key);
-        }
+        return;
+      }
+
+      // Standard 'number'
+      if (/^[0-9]$/.test(e.key)) {
+        e.preventDefault();
+        blurFocusedTrigger();
+        onDigit(e.key);
+      } else if (e.key === 'Backspace') {
+        e.preventDefault();
+        blurFocusedTrigger();
+        onBackspace();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        onSubmitAnswer();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isSuccess, problem.inputType, onDigit, onBackspace, onSubmitAnswer, onNextProblem]);
+  }, [
+    activeSlot,
+    isSuccess,
+    onBackspace,
+    onDigit,
+    onNextProblem,
+    onSelectSlot,
+    onSubmitAnswer,
+    problem.choices,
+    problem.inputType,
+    secondaryInput,
+    userInput,
+  ]);
 
-  const answerBoxClass = isSuccess
-    ? 'border-emerald-500 bg-emerald-100 text-emerald-800'
-    : isRetry
-      ? 'border-rose-400 bg-rose-50 text-rose-700'
-      : 'border-sky-400 bg-sky-50 text-sky-900';
+  const answerBoxClass = (focused = true) =>
+    isSuccess
+      ? 'border-emerald-500 bg-emerald-100 text-emerald-800'
+      : isRetry
+        ? 'border-rose-400 bg-rose-50 text-rose-700'
+        : focused
+          ? 'border-sky-500 bg-sky-50 text-sky-900 ring-2 ring-sky-200'
+          : 'border-slate-300 bg-slate-50 text-slate-700';
+
+  const resolvedEquation =
+    typeof problem.displayEquation === 'string'
+      ? problem.displayEquation
+      : problem.displayEquation?.[lang];
 
   const renderEquation = () => {
+    if (problem.inputType === 'choice') {
+      if (!resolvedEquation) return null;
+      return (
+        <div className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-4 py-2 text-center text-2xl font-black text-slate-900 sm:text-3xl">
+          {resolvedEquation}
+        </div>
+      );
+    }
+
     if (problem.inputType === 'compare') {
       return (
         <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-          <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-4 py-2 text-3xl font-black text-slate-900 sm:text-4xl">
+          <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-4 py-2 text-2xl font-black text-slate-900 sm:text-4xl">
             {problem.leftLabel}
           </span>
           <span
-            className={`inline-flex min-w-[60px] items-center justify-center rounded-2xl border-[3px] px-3 py-2 text-3xl font-black transition-colors sm:min-w-[72px] sm:border-4 sm:text-4xl ${answerBoxClass}`}
+            className={`inline-flex min-w-[60px] items-center justify-center rounded-2xl border-[3px] px-3 py-2 text-3xl font-black transition-colors sm:min-w-[72px] sm:border-4 sm:text-4xl ${answerBoxClass()}`}
           >
             {userInput || '?'}
           </span>
-          <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-4 py-2 text-3xl font-black text-slate-900 sm:text-4xl">
+          <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-4 py-2 text-2xl font-black text-slate-900 sm:text-4xl">
             {problem.rightLabel}
           </span>
         </div>
       );
     }
 
-    if (problem.displayEquation.includes('__')) {
-      const [before, after] = problem.displayEquation.split('__');
+    if (problem.inputType === 'quotientRemainder') {
+      const leftExpr = (resolvedEquation ?? '').replace(/\s*=\s*\?$/, ' =');
+      return (
+        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
+          {leftExpr && (
+            <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-3.5 py-2 text-2xl font-black text-slate-900 sm:text-4xl">
+              {leftExpr}
+            </span>
+          )}
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => !isSuccess && onSelectSlot('primary')}
+            aria-label={t.quotientLabel}
+            aria-pressed={activeSlot === 'primary'}
+            className={`inline-flex min-w-[64px] items-center justify-center rounded-2xl border-[3px] px-3 py-2 text-2xl font-black transition sm:min-w-[80px] sm:border-4 sm:text-4xl ${answerBoxClass(
+              activeSlot === 'primary'
+            )}`}
+          >
+            {userInput || '?'}
+          </button>
+          <span className="text-lg font-extrabold text-slate-600 sm:text-2xl">
+            {t.remainderLabel}
+          </span>
+          <button
+            type="button"
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => !isSuccess && onSelectSlot('secondary')}
+            aria-label={t.remainderLabel}
+            aria-pressed={activeSlot === 'secondary'}
+            className={`inline-flex min-w-[58px] items-center justify-center rounded-2xl border-[3px] px-3 py-2 text-2xl font-black transition sm:min-w-[72px] sm:border-4 sm:text-4xl ${answerBoxClass(
+              activeSlot === 'secondary'
+            )}`}
+          >
+            {secondaryInput || '?'}
+          </button>
+        </div>
+      );
+    }
+
+    if (resolvedEquation && resolvedEquation.includes('__')) {
+      const [before, after] = resolvedEquation.split('__');
       return (
         <div className="flex flex-wrap items-center justify-center gap-2 text-2xl font-black text-slate-900 sm:gap-3 sm:text-4xl">
           {before.trim() && (
@@ -123,7 +262,7 @@ export function PracticeView({
             </span>
           )}
           <span
-            className={`inline-flex min-w-[64px] items-center justify-center rounded-2xl border-[3px] px-3 py-2 text-3xl font-black transition-colors sm:min-w-[80px] sm:border-4 sm:text-4xl ${answerBoxClass}`}
+            className={`inline-flex min-w-[68px] items-center justify-center rounded-2xl border-[3px] px-3 py-2 text-3xl font-black transition-colors sm:min-w-[84px] sm:border-4 sm:text-4xl ${answerBoxClass()}`}
           >
             {userInput || '?'}
           </span>
@@ -136,21 +275,19 @@ export function PracticeView({
       );
     }
 
-    const isDirectAnswer = problem.category === 'counting' || problem.category === 'money';
-    const leftExpression =
-      problem.halfOfValue !== undefined
-        ? `${t.halfOf(problem.halfOfValue)} =`
-        : problem.displayEquation.replace(/\s*=\s*\?$/, ' =');
+    const leftExpression = resolvedEquation
+      ? resolvedEquation.replace(/\s*=\s*\?$/, ' =')
+      : '';
 
     return (
       <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
-        {!isDirectAnswer && (
-          <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-4 py-2 text-3xl font-black text-slate-900 sm:text-4xl">
+        {leftExpression && (
+          <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-4 py-2 text-2xl font-black text-slate-900 sm:text-4xl">
             {leftExpression}
           </span>
         )}
         <span
-          className={`inline-flex min-w-[74px] items-center justify-center rounded-2xl border-[3px] px-4 py-2 text-3xl font-black transition-colors sm:min-w-[92px] sm:border-4 sm:text-4xl ${answerBoxClass}`}
+          className={`inline-flex min-w-[78px] items-center justify-center rounded-2xl border-[3px] px-4 py-2 text-3xl font-black transition-colors sm:min-w-[96px] sm:border-4 sm:text-4xl ${answerBoxClass()}`}
         >
           {userInput || '?'}
         </span>
@@ -167,37 +304,61 @@ export function PracticeView({
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-3 px-3 py-3 sm:px-4 sm:py-4">
       {/* Top badges row */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-white px-3 py-1 text-xs font-extrabold text-slate-700 shadow-xs">
-          <span
-            className="h-2.5 w-2.5 rounded-full"
-            style={{ backgroundColor: catColor }}
-            aria-hidden="true"
-          />
-          <span>{t.categories[problem.category].short}</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="rounded-full border border-orange-200 bg-orange-100 px-2.5 py-1 text-xs font-extrabold text-orange-950">
+            {activeModule.gradeLabel[lang]}
+          </span>
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-white px-3 py-1 text-xs font-extrabold text-slate-700 shadow-xs">
+            <span
+              className="h-2.5 w-2.5 rounded-full"
+              style={{ backgroundColor: catColor }}
+              aria-hidden="true"
+            />
+            <span>{catCopy.short}</span>
+          </div>
         </div>
 
         <div className="flex items-center gap-2">
-          {!problem.visual.alwaysShow && !isSuccess && (
-            <button
-              type="button"
-              onClick={onToggleHint}
-              className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-900 transition hover:bg-amber-200 active:scale-95"
-            >
-              <Lightbulb className="h-3.5 w-3.5" />
-              <span>{showHint ? t.hideHint : t.showHint}</span>
-            </button>
-          )}
+          {(() => {
+            const hasOptionalHint =
+              !problem.visual.alwaysShow ||
+              (problem.visual.type === 'analogClock' && Boolean(problem.visual.caption)) ||
+              (problem.visual.type === 'geometryVisual' &&
+                (problem.visual.variant === 'dice' ||
+                  (problem.visual.variant === 'symmetry' &&
+                    Boolean(problem.visual.showAxesOnHint))));
+            if (!hasOptionalHint || isSuccess) return null;
+            return (
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={onToggleHint}
+                className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-900 transition hover:bg-amber-200 active:scale-95"
+              >
+                <Lightbulb className="h-3.5 w-3.5" />
+                <span>
+                  {showHint ? t.hideHint : activeModule.hintButtonLabel[lang]}
+                </span>
+              </button>
+            );
+          })()}
           <span className="rounded-full border border-sky-200 bg-sky-100 px-3 py-1 text-xs font-extrabold text-sky-900">
             {t.levelBadge(problem.difficulty)}
           </span>
         </div>
       </div>
 
-      {/* Main problem card (no overflow-hidden clipping!) */}
+      {/* Main problem card */}
       <section className="flex flex-col items-center gap-4 rounded-3xl border-[3px] border-amber-200/90 bg-white p-4 shadow-sm sm:border-4 sm:p-6">
         <p className="text-center text-sm font-bold text-slate-600 sm:text-base">
-          {t.prompts[problem.promptKey]}
+          {problem.prompt[lang]}
         </p>
+
+        {problem.storyText && (
+          <div className="w-full max-w-xl rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 px-4 py-3 text-center text-sm leading-relaxed font-bold text-slate-800 sm:text-base">
+            {problem.storyText[lang]}
+          </div>
+        )}
 
         {showVisual && (
           <div className="animate-pop-in w-full">
@@ -205,12 +366,13 @@ export function PracticeView({
               problemId={problem.id}
               visual={problem.visual}
               showSecondary={showSecondary}
+              lang={lang}
               t={t}
             />
           </div>
         )}
 
-        <div className="py-1">{renderEquation()}</div>
+        {renderEquation() && <div className="py-1">{renderEquation()}</div>}
 
         {/* Feedback banner */}
         {feedback && (
@@ -243,7 +405,7 @@ export function PracticeView({
         )}
       </section>
 
-      {/* Tactile Keypad */}
+      {/* Tactile Keypad / Choice Controls */}
       <section className="safe-bottom rounded-3xl border-2 border-slate-200 bg-white/95 p-3 shadow-sm sm:p-4">
         {problem.inputType === 'compare' ? (
           <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
@@ -259,14 +421,54 @@ export function PracticeView({
               </button>
             ))}
           </div>
+        ) : problem.inputType === 'choice' && problem.choices ? (
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+            {problem.choices.map((opt) => {
+              const selected = userInput === opt.value;
+              return (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={isSuccess || submitting}
+                  onClick={() => onSubmitAnswer(opt.value)}
+                  className={`flex min-h-[56px] items-center justify-center rounded-2xl border-2 border-b-4 px-3 py-2.5 text-center text-base font-black transition active:translate-y-0.5 active:border-b-2 disabled:opacity-55 sm:min-h-[64px] sm:text-lg ${
+                    selected && isSuccess
+                      ? 'border-emerald-500 bg-emerald-100 text-emerald-900'
+                      : 'border-sky-300 bg-gradient-to-b from-sky-50 to-sky-100 text-sky-950 hover:from-sky-100 hover:to-sky-200'
+                  }`}
+                >
+                  {opt.label[lang]}
+                </button>
+              );
+            })}
+          </div>
         ) : (
           <div className="flex flex-col gap-2 sm:gap-2.5">
+            {problem.inputType === 'quotientRemainder' && (
+              <div className="flex items-center justify-center gap-2">
+                <button
+                  type="button"
+                  disabled={isSuccess || submitting}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() =>
+                    onSelectSlot(activeSlot === 'primary' ? 'secondary' : 'primary')
+                  }
+                  className="rounded-xl border border-sky-300 bg-sky-50 px-3 py-1 text-xs font-extrabold text-sky-900 hover:bg-sky-100 disabled:opacity-50"
+                >
+                  {activeSlot === 'primary'
+                    ? t.switchToRemainderBtn
+                    : t.switchToQuotientBtn}
+                </button>
+              </div>
+            )}
+
             <div className="grid grid-cols-5 gap-2">
               {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((digit) => (
                 <button
                   key={digit}
                   type="button"
                   disabled={isSuccess || submitting}
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => onDigit(digit)}
                   className="flex h-12 items-center justify-center rounded-2xl border-2 border-b-4 border-slate-300 bg-slate-50 text-xl font-black text-slate-800 transition hover:bg-sky-50 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-14 sm:text-2xl"
                 >
@@ -278,6 +480,7 @@ export function PracticeView({
               <button
                 type="button"
                 disabled={isSuccess || submitting}
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={onBackspace}
                 className="flex h-12 items-center justify-center gap-1.5 rounded-2xl border-2 border-b-4 border-rose-300 bg-rose-100 px-3 text-sm font-extrabold text-rose-800 transition hover:bg-rose-200 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-14 sm:text-base"
               >
@@ -286,7 +489,7 @@ export function PracticeView({
               </button>
               <button
                 type="button"
-                disabled={isSuccess || submitting || !userInput}
+                disabled={isSuccess || submitting || !canSubmitNumber}
                 onClick={() => onSubmitAnswer()}
                 className="flex h-12 items-center justify-center gap-1.5 rounded-2xl border-2 border-b-4 border-orange-700 bg-gradient-to-r from-orange-500 to-amber-500 px-3 text-sm font-extrabold text-white transition hover:from-orange-600 hover:to-amber-600 active:translate-y-0.5 active:border-b-2 disabled:opacity-45 sm:h-14 sm:text-base"
               >

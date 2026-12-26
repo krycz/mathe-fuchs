@@ -44,6 +44,21 @@
   grid-column: 7;
 }
 
+/* Swiss Hunderterfeld (10x10 with 5+5 quadrant splits) */
+.hundred-field-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) 7px repeat(5, minmax(0, 1fr));
+  gap: 3px;
+  align-items: center;
+}
+
+@media (min-width: 640px) {
+  .hundred-field-grid {
+    grid-template-columns: repeat(5, minmax(0, 1fr)) 10px repeat(5, minmax(0, 1fr));
+    gap: 4px;
+  }
+}
+
 @keyframes popIn {
   0% {
     opacity: 0;
