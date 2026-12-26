@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyCZRWJ6fiZwyKSs6AmwnefVEBgUa5iMX8w",
+  "appId": "1:11043120454:web:821d6f77ea383660957147",
+  "authDomain": "mathe-fuchs-ch.firebaseapp.com",
+  "messagingSenderId": "11043120454",
+  "projectId": "mathe-fuchs-ch",
+  "projectNumber": "11043120454",
+  "storageBucket": "mathe-fuchs-ch.firebasestorage.app",
+  "version": "2",
+  "firestoreDatabaseId": "mathe-fuchs-db"
+}

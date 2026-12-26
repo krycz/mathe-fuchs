@@ -1,133 +1,41 @@
-# Mathe-Fuchs
+# Mathe-Fuchs 1. Klasse (CH)
 
-A small, mobile-friendly arithmetic practice app for first grade in the Swiss school system. Exercises include addition, subtraction, and number bonds. Parents can configure exercise types and difficulty without a password, and can manage multiple children from the selector.
+A standalone, mobile-first math practice web app aligned with the Swiss **Lehrplan 21** 1st-grade curriculum. Built with React, TypeScript, Tailwind CSS v4, Express, Firebase Auth (Google Sign-In), and Firestore Enterprise.
 
-The child-facing interface is German by default and can be switched to English. Parent settings, project documentation, and operational errors are in English.
+## Features
 
-## Getting started
+- **6 Curriculum Categories:**
+  1. *Zählen & Mengen* (Counting & Quantities in the 20-frame)
+  2. *Verliebte Zahlen* (Number bonds to 10 & 20)
+  3. *Plus & Minus bis 20* (with optional *Zehnerübergang* / bridging 10 & missing operands)
+  4. *Verdoppeln & Halbieren* (Doubling & Halving)
+  5. *Zahlen vergleichen (`<`, `>`, `=`)* (Comparing numbers & expressions)
+  6. *Schweizer Geld (`CHF` / `Rp.`)* (Counting Swiss Francs & Rappen coins)
+- **3 Difficulty Levels:** Level 1 (up to 10, visual helper always shown), Level 2 (up to 20, optional bridging 10), Level 3 (bridging 10, missing operands, mental math).
+- **Interactive 20-Frame (*Zwanzigerfeld*):** Clean 5+5 split CSS grid where every dot keeps the exact same size on all screen widths. Children can tap empty circles to add helper markers while counting.
+- **Bilingual (`de-CH` / `en`):** Swiss German spelling (`ss`) by default, toggleable to English.
+- **Per-Child Cloud Persistence:** Each child profile stores its own difficulty level, bridging preference, active categories, stars, streak, best streak, and full attempt history synced across devices.
+- **Parent Controls (*Elternbereich*):** Passwordless by design—manage child profiles, configure per-child tasks & difficulty, view category/10-day analytics and weak-spot suggestions, and export CSV/TSV.
+- **Mobile-First & PWA-Ready:** Zero Google Sites chrome or floating overlays, responsive down to `320px`, safe-area padding, and home-screen installable manifest.
 
-Open `index.html` directly in a browser or serve it with a static web server, for example:
+## Local Development
 
-```sh
-python3 -m http.server 8000
+```bash
+bun install
+bun run dev
 ```
 
-Then open `http://localhost:8000`. Children, settings, and individual answers are stored locally in the browser. The progress view shows the accuracy rate for the last seven days and for each exercise type.
+For production build and serving locally:
 
-The twenty-frame is hidden at the start of each exercise. Children can show it whenever they need it, and it also appears after an incorrect answer. It shows addition as red and blue groups, subtraction as red counters with the removed counters crossed out, and number bonds as the known red group. Exercises larger than 20 start with a blank frame instead. Tap its circles to change them for counting.
-
-## Optional: connect Google Sheets
-
-To read and write progress to a spreadsheet, the app uses a Google Apps Script web app endpoint:
-
-1. Create a Google spreadsheet and add the following script through **Extensions → Apps Script**.
-2. Deploy it through **Deploy → New deployment → Web app**. Choose your own account as the executing account and set access to **Anyone** (without Google sign-in). The app sends uploads without Google credentials, so restricted deployments will not work. Read the privacy note below before making the endpoint public.
-3. Paste the deployed web app URL (ending in `/exec`) into **Google Sheets connection** in the parent settings and click **Connect**. On the first connection, the script creates the `Progress` and `Children` sheets and their header rows if they are empty.
-4. To manage the child selector in the spreadsheet, enter one first name per row in the `Children` sheet's `name` column. Leave `id` blank for new children: the script fills it on connection. To associate existing progress with a child, copy that child's `childId` from the `Progress` sheet into `id` instead. Keep each ID with its child when renaming or moving rows, so their progress stays associated. IDs must be unique. Reconnect in the app after editing the list.
-
-When `Children` has at least one name, it controls the selector in that browser and adding children in the app is disabled. Removing a row hides that child from the selector without deleting progress. An empty `Children` sheet or disconnecting restores the browser's local children. The last connected roster remains available offline. Existing deployments need the updated script below and a new web app deployment version to use the roster.
-
-```javascript
-const HEADERS = [
-  "id", "timestamp", "childId", "childName", "taskType", "difficulty",
-  "question", "expectedAnswer", "givenAnswer", "correct"
-];
-const CHILD_HEADERS = ["name", "id"];
-
-function getProgressSheet_() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
-  let sheet = spreadsheet.getSheetByName("Progress");
-  if (!sheet) sheet = spreadsheet.insertSheet("Progress");
-  if (sheet.getLastRow() === 0) {
-    sheet.getRange(1, 1, 1, HEADERS.length).setValues([HEADERS]);
-  }
-  return sheet;
-}
-
-function getChildren_() {
-  const spreadsheet = SpreadsheetApp.getActiveSpreadsheet();
-  let sheet = spreadsheet.getSheetByName("Children");
-  if (!sheet) sheet = spreadsheet.insertSheet("Children");
-  if (sheet.getLastRow() === 0) {
-    sheet.getRange(1, 1, 1, CHILD_HEADERS.length).setValues([CHILD_HEADERS]);
-  }
-  const children = [];
-  const ids = new Set();
-  const rows = sheet.getDataRange().getValues().slice(1);
-  rows.forEach((row, index) => {
-    const name = String(row[0] || "").trim().slice(0, 40);
-    if (!name) return;
-    let id = String(row[1] || "").trim();
-    if (!id) {
-      id = Utilities.getUuid();
-      sheet.getRange(index + 2, 2).setValue(id);
-    }
-    if (ids.has(id)) throw new Error("Duplicate child ID in Children sheet");
-    ids.add(id);
-    children.push({ id, name });
-  });
-  return children;
-}
-
-function doGet(e) {
-  const callback = String(e.parameter.callback || "");
-  if (!/^matheFuchsCallback[a-zA-Z0-9]+$/.test(callback)) {
-    return ContentService.createTextOutput("Invalid callback");
-  }
-  try {
-    if (e.parameter.action !== "initialize") throw new Error("Unsupported action");
-    const lock = LockService.getScriptLock();
-    lock.waitLock(30000);
-    let values, children;
-    try {
-      values = getProgressSheet_().getDataRange().getValues();
-      children = getChildren_();
-      SpreadsheetApp.flush();
-    } finally {
-      lock.releaseLock();
-    }
-    const rows = values.slice(1).filter(row => row[0]).map(row =>
-      Object.fromEntries(HEADERS.map((header, index) => [header, row[index]]))
-    );
-    const response = ContentService.createTextOutput(
-      `${callback}(${JSON.stringify({ ok: true, rows, children })})`
-    );
-    return response.setMimeType(ContentService.MimeType.JAVASCRIPT);
-  } catch (error) {
-    return ContentService.createTextOutput(
-      `${callback}(${JSON.stringify({ ok: false, error: String(error.message) })})`
-    ).setMimeType(ContentService.MimeType.JAVASCRIPT);
-  }
-}
-
-function doPost(e) {
-  try {
-    const attempt = JSON.parse(e.parameter.payload);
-    const safeValues = HEADERS.map(header => {
-      const value = attempt[header] ?? "";
-      return typeof value === "string" && /^[\s]*[=+\-@]/.test(value)
-        ? `'${value}`
-        : value;
-    });
-    const lock = LockService.getScriptLock();
-    lock.waitLock(30000);
-    try {
-      const sheet = getProgressSheet_();
-      const lastRow = sheet.getLastRow();
-      const exists = lastRow > 1 && sheet.getRange(2, 1, lastRow - 1, 1)
-        .getValues().some(([id]) => String(id) === String(attempt.id));
-      if (!exists) sheet.appendRow(safeValues);
-      SpreadsheetApp.flush();
-    } finally {
-      lock.releaseLock();
-    }
-    return ContentService.createTextOutput("ok");
-  } catch (error) {
-    return ContentService.createTextOutput("Invalid attempt");
-  }
-}
+```bash
+bun run build
+npm start
 ```
 
-When a Google Sheets URL is added, existing local attempts are uploaded; subsequent answers are saved locally and sent to the sheet. Connecting also imports attempts already present in the sheet. The endpoint URL and last roster are saved in this browser's local storage (not a cookie). Local practice works without a connection. With an older script that does not return a child list, the local selector continues to work.
+The Express server listens on `PORT` (default `8080`) and serves the compiled SPA from `dist/`.
 
-**Privacy:** Anyone who obtains a publicly reachable Apps Script URL may be able to read or add progress rows. Choose the most restrictive deployment access that works for your setup, avoid surnames or other sensitive information, and treat the URL as shareable data access. The parent settings in the app do not require a password.
+## Security Rules & Deployment
+
+- Firestore schema blueprint: `firebase-blueprint.json`
+- Firestore security rules: `firestore.rules` (release with `gcloud alpha firebase security-rules release`)
+- Deployed to Google Cloud Run via `gcloud alpha run deploy`.

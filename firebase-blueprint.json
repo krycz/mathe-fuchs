@@ -1,0 +1,188 @@
+{
+  "entities": {
+    "FamilyPreferences": {
+      "title": "FamilyPreferences",
+      "description": "Shared UI preferences for a signed-in family account",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID",
+          "maxLength": 128
+        },
+        "lang": {
+          "type": "string",
+          "description": "Active interface language ('de' or 'en')",
+          "pattern": "^(de|en)$"
+        },
+        "selectedChildId": {
+          "type": "string",
+          "description": "Currently selected child document ID",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Firestore server timestamp when created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Firestore server timestamp when last updated"
+        }
+      },
+      "required": ["uid", "lang", "selectedChildId", "createdAt", "updatedAt"]
+    },
+    "ChildProfile": {
+      "title": "ChildProfile",
+      "description": "Per-child profile, stars, streaks, and math settings",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Parent Firebase Auth UID",
+          "maxLength": 128
+        },
+        "name": {
+          "type": "string",
+          "description": "Child first name",
+          "maxLength": 40
+        },
+        "avatar": {
+          "type": "string",
+          "description": "Emoji avatar for the child",
+          "maxLength": 16
+        },
+        "stars": {
+          "type": "integer",
+          "description": "Total stars earned by this child"
+        },
+        "streak": {
+          "type": "integer",
+          "description": "Current consecutive first-try streak"
+        },
+        "bestStreak": {
+          "type": "integer",
+          "description": "Best consecutive first-try streak"
+        },
+        "settings": {
+          "type": "object",
+          "description": "Per-child difficulty, bridging flag, and enabled category toggles",
+          "properties": {
+            "difficulty": { "type": "integer" },
+            "allowBridging": { "type": "boolean" },
+            "categories": {
+              "type": "object",
+              "properties": {
+                "counting": { "type": "boolean" },
+                "bonds": { "type": "boolean" },
+                "addsub": { "type": "boolean" },
+                "doublehalf": { "type": "boolean" },
+                "compare": { "type": "boolean" },
+                "money": { "type": "boolean" }
+              },
+              "required": ["counting", "bonds", "addsub", "doublehalf", "compare", "money"]
+            }
+          },
+          "required": ["difficulty", "allowBridging", "categories"]
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Firestore server timestamp when created"
+        },
+        "updatedAt": {
+          "type": "string",
+          "description": "Firestore server timestamp when last updated"
+        }
+      },
+      "required": ["ownerId", "name", "avatar", "stars", "streak", "bestStreak", "settings", "createdAt", "updatedAt"]
+    },
+    "AttemptLog": {
+      "title": "AttemptLog",
+      "description": "Completed exercise attempt record linked to a child profile",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "Parent Firebase Auth UID",
+          "maxLength": 128
+        },
+        "childId": {
+          "type": "string",
+          "description": "Document ID of the child who solved the exercise",
+          "maxLength": 128
+        },
+        "childName": {
+          "type": "string",
+          "description": "Snapshot of child first name at attempt time",
+          "maxLength": 40
+        },
+        "category": {
+          "type": "string",
+          "description": "Curriculum category key",
+          "pattern": "^(counting|bonds|addsub|doublehalf|compare|money)$"
+        },
+        "difficulty": {
+          "type": "integer",
+          "description": "Difficulty level (1, 2, or 3)"
+        },
+        "question": {
+          "type": "string",
+          "description": "Formatted problem prompt/equation",
+          "maxLength": 120
+        },
+        "expectedAnswer": {
+          "type": "string",
+          "description": "Correct answer text",
+          "maxLength": 20
+        },
+        "firstTry": {
+          "type": "boolean",
+          "description": "Whether solved on the first try"
+        },
+        "attemptsCount": {
+          "type": "integer",
+          "description": "Total submissions needed to solve"
+        },
+        "durationSec": {
+          "type": "number",
+          "description": "Elapsed seconds until solved"
+        },
+        "hintUsed": {
+          "type": "boolean",
+          "description": "Whether the visual hint was manually opened"
+        },
+        "createdAt": {
+          "type": "string",
+          "description": "Firestore server timestamp when solved"
+        }
+      },
+      "required": [
+        "ownerId",
+        "childId",
+        "childName",
+        "category",
+        "difficulty",
+        "question",
+        "expectedAnswer",
+        "firstTry",
+        "attemptsCount",
+        "durationSec",
+        "hintUsed",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/families/{userId}": {
+      "schema": "FamilyPreferences",
+      "description": "Per-account UI language and selected child preference"
+    },
+    "/children/{childId}": {
+      "schema": "ChildProfile",
+      "description": "Child profiles with individual difficulty, categories, stars, and streaks"
+    },
+    "/attempts/{attemptId}": {
+      "schema": "AttemptLog",
+      "description": "Immutable solved exercise log entries for analytics"
+    }
+  }
+}

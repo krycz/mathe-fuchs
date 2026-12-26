@@ -1,0 +1,17 @@
+.git/
+.env*
+.next/cache/
+node_modules/.cache/
+.cache/
+.turbo/
+coverage/
+*.map
+*.d.ts
+*.tsbuildinfo
+/src/
+/README.md
+/firestore.rules
+/firebase-blueprint.json
+/eslint.config.js
+/tsconfig.json
+/vite.config.ts
