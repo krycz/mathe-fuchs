@@ -10,6 +10,9 @@ coverage/
 *.tsbuildinfo
 /src/
 /README.md
+/AGENTS.md
+/docs/
+/scripts/
 /firestore.rules
 /firebase-blueprint.json
 /eslint.config.js
