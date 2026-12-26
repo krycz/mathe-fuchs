@@ -2,12 +2,15 @@ import {
   DEFAULT_G1_CONFIG,
   G1_CATEGORY_KEYS,
   type ChildProfile,
+  type Difficulty,
   type G1CategoryKey,
   type G1ModuleConfig,
   type LocalizedString,
   type Problem,
 } from '../../types';
 import {
+  bi,
+  compareSign,
   makeProblemId,
   pickRandom,
   randInt,
@@ -126,47 +129,17 @@ export const G1_TOPICS: readonly TopicDefinition<G1CategoryKey>[] = [
   },
 ];
 
-const PROMPTS: Record<string, LocalizedString> = {
-  counting: {
-    de: 'Wie viele Punkte siehst du im Zwanzigerfeld?',
-    en: 'How many dots do you see in the 20-frame?',
-  },
-  bonds10: {
-    de: 'Verliebte Zahlen: Ergänze auf 10!',
-    en: 'Number bonds: Make 10!',
-  },
-  bonds20: {
-    de: 'Ergänze auf 20!',
-    en: 'Make 20!',
-  },
-  addsub: {
-    de: 'Rechne aus!',
-    en: 'Solve the equation!',
-  },
-  addsubMissing: {
-    de: 'Welche Zahl fehlt?',
-    en: 'Which number is missing?',
-  },
-  double: {
-    de: 'Verdopple die Zahl!',
-    en: 'Double the number!',
-  },
-  half: {
-    de: 'Halbiere die Zahl!',
-    en: 'Halve the number!',
-  },
-  compare: {
-    de: 'Welches Zeichen passt in die Mitte?',
-    en: 'Which sign belongs in the middle?',
-  },
-  moneyFr: {
-    de: 'Wie viele Franken (Fr.) sind das zusammen?',
-    en: 'How many Swiss Francs (Fr.) in total?',
-  },
-  moneyRp: {
-    de: 'Wie viele Rappen (Rp.) sind das zusammen?',
-    en: 'How many Rappen (Rp.) in total?',
-  },
+const PROMPTS = {
+  counting: bi('Wie viele Punkte siehst du im Zwanzigerfeld?', 'How many dots do you see in the 20-frame?'),
+  bonds10: bi('Verliebte Zahlen: Ergänze auf 10!', 'Number bonds: Make 10!'),
+  bonds20: bi('Ergänze auf 20!', 'Make 20!'),
+  addsub: bi('Rechne aus!', 'Solve the equation!'),
+  addsubMissing: bi('Welche Zahl fehlt?', 'Which number is missing?'),
+  double: bi('Verdopple die Zahl!', 'Double the number!'),
+  half: bi('Halbiere die Zahl!', 'Halve the number!'),
+  compare: bi('Welches Zeichen passt in die Mitte?', 'Which sign belongs in the middle?'),
+  moneyFr: bi('Wie viele Franken (Fr.) sind das zusammen?', 'How many Swiss Francs (Fr.) in total?'),
+  moneyRp: bi('Wie viele Rappen (Rp.) sind das zusammen?', 'How many Rappen (Rp.) in total?'),
 };
 
 export function resolveG1Config(child: ChildProfile): G1ModuleConfig {
@@ -186,53 +159,91 @@ export function resolveG1Config(child: ChildProfile): G1ModuleConfig {
   };
 }
 
-function generateG1Once(config: G1ModuleConfig): Problem {
+function g1Problem(
+  difficulty: Difficulty,
+  category: G1CategoryKey,
+  fields: Omit<Problem, 'id' | 'moduleId' | 'subject' | 'grade' | 'difficulty' | 'category' | 'inputType'> &
+    Partial<Pick<Problem, 'inputType'>>
+): Problem {
+  return {
+    id: makeProblemId(),
+    moduleId: 'math-g1',
+    subject: 'math',
+    grade: 1,
+    difficulty,
+    category,
+    inputType: 'number',
+    maxDigits: 3,
+    ...fields,
+  };
+}
+
+function buildCoinsProblem(
+  diff: Difficulty,
+  opts: {
+    unit: 'Fr.' | 'Rp.';
+    coinTypes: number[];
+    maxTotal: number;
+    maxCoins: number;
+    fallback: number[];
+    fillWithOne: boolean;
+    prompt: LocalizedString;
+  }
+): Problem {
+  const coins: number[] = [];
+  let total = 0;
+  while (coins.length < opts.maxCoins && total < opts.maxTotal) {
+    const c = pickRandom(opts.coinTypes);
+    if (total + c <= opts.maxTotal) {
+      coins.push(c);
+      total += c;
+    } else if (opts.fillWithOne && total + 1 <= opts.maxTotal) {
+      coins.push(1);
+      total += 1;
+    } else {
+      break;
+    }
+  }
+  if (total === 0) {
+    coins.push(...opts.fallback);
+    total = opts.fallback.reduce((s, v) => s + v, 0);
+  }
+  coins.sort((a, b) => b - a);
+  return g1Problem(diff, 'money', {
+    prompt: opts.prompt,
+    questionText: `Geld: ${coins.map((c) => `${c} ${opts.unit}`).join(' + ')}`,
+    correctAnswer: String(total),
+    unitSuffix: opts.unit,
+    visual: { type: 'swissCoins', unit: opts.unit, coins, alwaysShow: true },
+  });
+}
+
+function generateG1Problem(config: G1ModuleConfig): Problem {
   const enabled = config.enabledTopics.length > 0 ? config.enabledTopics : (['addsub'] as const);
   const category = pickRandom(enabled);
   const diff = config.difficulty;
   const allowBridging = diff === 1 ? false : diff === 3 ? true : config.allowBridging;
-  const id = makeProblemId();
-  const baseMeta = {
-    id,
-    moduleId: 'math-g1' as const,
-    subject: 'math' as const,
-    grade: 1 as const,
-    difficulty: diff,
-  };
 
   if (category === 'counting') {
     const count = randInt(diff === 1 ? 1 : 6, diff === 1 ? 10 : 20);
-    return {
-      ...baseMeta,
-      category,
-      inputType: 'number',
-      maxDigits: 3,
+    return g1Problem(diff, category, {
       prompt: PROMPTS.counting,
       questionText: `Zwanzigerfeld: ${count}`,
       correctAnswer: String(count),
-      visual: {
-        type: 'twentyFrame',
-        primary: count,
-        secondary: 0,
-        alwaysShow: true,
-      },
-    };
+      visual: { type: 'twentyFrame', primary: count, secondary: 0, alwaysShow: true },
+    });
   }
 
   if (category === 'bonds') {
     const target = diff === 1 ? 10 : diff === 2 ? (Math.random() < 0.6 ? 10 : 20) : 20;
     const a = randInt(1, target - 1);
     const missing = target - a;
-    const leftMissing = diff === 3 && Math.random() < 0.4;
-    const equation = leftMissing ? `__ + ${a} = ${target}` : `${a} + __ = ${target}`;
-    return {
-      ...baseMeta,
-      category,
-      inputType: 'number',
-      maxDigits: 3,
+    const eq =
+      diff === 3 && Math.random() < 0.4 ? `__ + ${a} = ${target}` : `${a} + __ = ${target}`;
+    return g1Problem(diff, category, {
       prompt: target === 10 ? PROMPTS.bonds10 : PROMPTS.bonds20,
-      displayEquation: equation,
-      questionText: equation,
+      displayEquation: eq,
+      questionText: eq,
       correctAnswer: String(missing),
       visual: {
         type: 'twentyFrame',
@@ -241,167 +252,80 @@ function generateG1Once(config: G1ModuleConfig): Problem {
         showSecondaryOnlyOnHint: true,
         alwaysShow: diff === 1,
       },
-    };
+    });
   }
 
   if (category === 'addsub') {
     const isPlus = Math.random() < 0.55;
+    let a: number;
+    let b: number;
     if (isPlus) {
-      let a: number;
-      let b: number;
-      if (diff === 1) {
+      if (diff === 1 || (!allowBridging && Math.random() < 0.5)) {
         a = randInt(1, 8);
         b = randInt(1, 10 - a);
       } else if (!allowBridging) {
-        if (Math.random() < 0.5) {
-          a = randInt(1, 8);
-          b = randInt(1, 10 - a);
-        } else {
-          a = randInt(11, 18);
-          b = randInt(1, 20 - a);
-        }
+        a = randInt(11, 18);
+        b = randInt(1, 20 - a);
       } else {
         a = randInt(4, 9);
         b = randInt(11 - a, 9);
       }
-      const ans = a + b;
-      const isMissing = diff === 3 && Math.random() < 0.45;
-      if (isMissing) {
-        const eq = `${a} + __ = ${ans}`;
-        return {
-          ...baseMeta,
-          category,
-          inputType: 'number',
-          maxDigits: 3,
-          prompt: PROMPTS.addsubMissing,
-          displayEquation: eq,
-          questionText: eq,
-          correctAnswer: String(b),
-          visual: {
-            type: 'twentyFrame',
-            primary: a,
-            secondary: b,
-            showSecondaryOnlyOnHint: true,
-            alwaysShow: false,
-          },
-        };
-      }
-      return {
-        ...baseMeta,
-        category,
-        inputType: 'number',
-        maxDigits: 3,
-        prompt: PROMPTS.addsub,
-        displayEquation: `${a} + ${b} = ?`,
-        questionText: `${a} + ${b}`,
-        correctAnswer: String(ans),
-        visual: {
-          type: 'twentyFrame',
-          primary: a,
-          secondary: b,
-          alwaysShow: diff === 1,
-        },
-      };
-    }
-
-    let a: number;
-    let b: number;
-    if (diff === 1) {
+    } else if (diff === 1 || (!allowBridging && Math.random() < 0.5)) {
       a = randInt(2, 10);
       b = randInt(1, a - 1);
     } else if (!allowBridging) {
-      if (Math.random() < 0.5) {
-        a = randInt(2, 10);
-        b = randInt(1, a - 1);
-      } else {
-        a = randInt(12, 20);
-        b = randInt(1, a - 10);
-      }
+      a = randInt(12, 20);
+      b = randInt(1, a - 10);
     } else {
       a = randInt(11, 18);
-      const ones = a - 10;
-      b = randInt(ones + 1, 9);
+      b = randInt(a - 10 + 1, 9);
     }
-    const ans = a - b;
-    const isMissing = diff === 3 && Math.random() < 0.4;
-    if (isMissing) {
-      const eq = `${a} − __ = ${ans}`;
-      return {
-        ...baseMeta,
-        category,
-        inputType: 'number',
-        maxDigits: 3,
-        prompt: PROMPTS.addsubMissing,
-        displayEquation: eq,
-        questionText: eq,
-        correctAnswer: String(b),
-        visual: {
-          type: 'twentyFrameSubtract',
-          total: a,
-          subtracted: b,
-          alwaysShow: false,
-        },
-      };
-    }
-    return {
-      ...baseMeta,
-      category,
-      inputType: 'number',
-      maxDigits: 3,
-      prompt: PROMPTS.addsub,
-      displayEquation: `${a} − ${b} = ?`,
-      questionText: `${a} − ${b}`,
-      correctAnswer: String(ans),
-      visual: {
-        type: 'twentyFrameSubtract',
-        total: a,
-        subtracted: b,
-        alwaysShow: diff === 1,
-      },
-    };
+    const op = isPlus ? '+' : '−';
+    const ans = isPlus ? a + b : a - b;
+    const isMissing = diff === 3 && Math.random() < (isPlus ? 0.45 : 0.4);
+    const expr = `${a} ${op} ${b}`;
+    const eq = isMissing ? `${a} ${op} __ = ${ans}` : `${expr} = ?`;
+    return g1Problem(diff, category, {
+      prompt: isMissing ? PROMPTS.addsubMissing : PROMPTS.addsub,
+      displayEquation: eq,
+      questionText: isMissing ? eq : expr,
+      correctAnswer: String(isMissing ? b : ans),
+      visual: isPlus
+        ? {
+            type: 'twentyFrame',
+            primary: a,
+            secondary: b,
+            ...(isMissing ? { showSecondaryOnlyOnHint: true } : {}),
+            alwaysShow: !isMissing && diff === 1,
+          }
+        : {
+            type: 'twentyFrameSubtract',
+            total: a,
+            subtracted: b,
+            alwaysShow: !isMissing && diff === 1,
+          },
+    });
   }
 
   if (category === 'doublehalf') {
-    const isDouble = Math.random() < 0.5;
-    if (isDouble) {
-      const base = diff === 1 ? randInt(1, 5) : randInt(3, 10);
-      return {
-        ...baseMeta,
-        category,
-        inputType: 'number',
-        maxDigits: 3,
+    const val = diff === 1 ? randInt(1, 5) : randInt(3, 10);
+    if (Math.random() < 0.5) {
+      return g1Problem(diff, category, {
         prompt: PROMPTS.double,
-        displayEquation: `${base} + ${base} = ?`,
-        questionText: `Verdoppeln: ${base}`,
-        correctAnswer: String(base * 2),
-        visual: {
-          type: 'doubleRows',
-          base,
-          alwaysShow: diff === 1,
-        },
-      };
+        displayEquation: `${val} + ${val} = ?`,
+        questionText: `Verdoppeln: ${val}`,
+        correctAnswer: String(val * 2),
+        visual: { type: 'doubleRows', base: val, alwaysShow: diff === 1 },
+      });
     }
-    const half = diff === 1 ? randInt(1, 5) : randInt(3, 10);
-    const full = half * 2;
-    return {
-      ...baseMeta,
-      category,
-      inputType: 'number',
-      maxDigits: 3,
+    const full = val * 2;
+    return g1Problem(diff, category, {
       prompt: PROMPTS.half,
-      displayEquation: {
-        de: `½ von ${full} = ?`,
-        en: `½ of ${full} = ?`,
-      },
+      displayEquation: bi(`½ von ${full} = ?`, `½ of ${full} = ?`),
       questionText: `Halbieren: ${full}`,
-      correctAnswer: String(half),
-      visual: {
-        type: 'halfRows',
-        full,
-        half,
-        alwaysShow: diff === 1,
-      },
-    };
+      correctAnswer: String(val),
+      visual: { type: 'halfRows', full, half: val, alwaysShow: diff === 1 },
+    });
   }
 
   if (category === 'compare') {
@@ -409,130 +333,53 @@ function generateG1Once(config: G1ModuleConfig): Problem {
     let leftVal: number;
     let rightVal: number;
     let leftLabel: string;
-    let rightLabel: string;
-
     if (diff === 3) {
       const a = randInt(2, 10);
       const b = randInt(1, 9);
       leftVal = a + b;
       leftLabel = `${a} + ${b}`;
-      const offsets = [-2, -1, 0, 1, 2];
-      const offset = pickRandom(offsets);
-      rightVal = Math.min(20, Math.max(1, leftVal + offset));
-      rightLabel = String(rightVal);
+      rightVal = Math.min(20, Math.max(1, leftVal + pickRandom([-2, -1, 0, 1, 2])));
     } else {
       leftVal = randInt(1, maxN);
       rightVal = Math.random() < 0.25 ? leftVal : randInt(1, maxN);
       leftLabel = String(leftVal);
-      rightLabel = String(rightVal);
     }
-
-    const sign = leftVal < rightVal ? '<' : leftVal > rightVal ? '>' : '=';
-    return {
-      ...baseMeta,
-      category,
+    const rightLabel = String(rightVal);
+    const eq = `${leftLabel} [ ? ] ${rightLabel}`;
+    return g1Problem(diff, category, {
       inputType: 'compare',
+      maxDigits: undefined,
       prompt: PROMPTS.compare,
-      displayEquation: `${leftLabel} [ ? ] ${rightLabel}`,
-      questionText: `${leftLabel} [ ? ] ${rightLabel}`,
-      correctAnswer: sign,
+      displayEquation: eq,
+      questionText: eq,
+      correctAnswer: compareSign(leftVal, rightVal),
       leftLabel,
       rightLabel,
-      visual: {
-        type: 'compareBars',
-        leftVal,
-        rightVal,
-        alwaysShow: diff === 1,
-      },
-    };
+      visual: { type: 'compareBars', leftVal, rightVal, alwaysShow: diff === 1 },
+    });
   }
 
   // Swiss money (CHF / Rp.)
-  const useRappen = diff >= 2 && Math.random() < 0.4;
-  if (useRappen) {
-    const coinTypes = [50, 20, 10];
-    const coins: number[] = [];
-    let total = 0;
-    while (coins.length < 4 && total < 100) {
-      const c = pickRandom(coinTypes);
-      if (total + c <= 100) {
-        coins.push(c);
-        total += c;
-      } else {
-        break;
-      }
-    }
-    if (total === 0) {
-      coins.push(20, 10);
-      total = 30;
-    }
-    coins.sort((a, b) => b - a);
-    return {
-      ...baseMeta,
-      category: 'money',
-      inputType: 'number',
-      maxDigits: 3,
+  if (diff >= 2 && Math.random() < 0.4) {
+    return buildCoinsProblem(diff, {
+      unit: 'Rp.',
+      coinTypes: [50, 20, 10],
+      maxTotal: 100,
+      maxCoins: 4,
+      fallback: [20, 10],
+      fillWithOne: false,
       prompt: PROMPTS.moneyRp,
-      questionText: `Geld: ${coins.map((c) => `${c} Rp.`).join(' + ')}`,
-      correctAnswer: String(total),
-      unitSuffix: 'Rp.',
-      visual: {
-        type: 'swissCoins',
-        unit: 'Rp.',
-        coins,
-        alwaysShow: true,
-      },
-    };
+    });
   }
-
-  const coinTypes = [5, 2, 1];
-  const maxTotal = diff === 1 ? 10 : 20;
-  const maxCoins = diff === 1 ? 4 : 6;
-  const coins: number[] = [];
-  let total = 0;
-  while (coins.length < maxCoins && total < maxTotal) {
-    const c = pickRandom(coinTypes);
-    if (total + c <= maxTotal) {
-      coins.push(c);
-      total += c;
-    } else if (total + 1 <= maxTotal) {
-      coins.push(1);
-      total += 1;
-    } else {
-      break;
-    }
-  }
-  if (total === 0) {
-    coins.push(2, 1);
-    total = 3;
-  }
-  coins.sort((a, b) => b - a);
-  return {
-    ...baseMeta,
-    category: 'money',
-    inputType: 'number',
-    maxDigits: 3,
+  return buildCoinsProblem(diff, {
+    unit: 'Fr.',
+    coinTypes: [5, 2, 1],
+    maxTotal: diff === 1 ? 10 : 20,
+    maxCoins: diff === 1 ? 4 : 6,
+    fallback: [2, 1],
+    fillWithOne: true,
     prompt: PROMPTS.moneyFr,
-    questionText: `Geld: ${coins.map((c) => `${c} Fr.`).join(' + ')}`,
-    correctAnswer: String(total),
-    unitSuffix: 'Fr.',
-    visual: {
-      type: 'swissCoins',
-      unit: 'Fr.',
-      coins,
-      alwaysShow: true,
-    },
-  };
-}
-
-export function generateG1Problem(config: G1ModuleConfig, previousQuestion?: string): Problem {
-  for (let attempt = 0; attempt < 5; attempt++) {
-    const problem = generateG1Once(config);
-    if (!previousQuestion || problem.questionText !== previousQuestion) {
-      return problem;
-    }
-  }
-  return generateG1Once(config);
+  });
 }
 
 export const mathGrade1Module: CurriculumModule<G1ModuleConfig, G1CategoryKey> = {
@@ -540,26 +387,14 @@ export const mathGrade1Module: CurriculumModule<G1ModuleConfig, G1CategoryKey> =
   subject: 'math',
   grade: 1,
   zyklus: 1,
-  subjectLabel: {
-    de: 'Mathematik',
-    en: 'Mathematics',
-  },
-  gradeLabel: {
-    de: '1. Klasse',
-    en: '1st Grade',
-  },
-  subtitle: {
-    de: '1. Klasse • Lehrplan 21',
-    en: '1st Grade • Swiss Lehrplan 21',
-  },
-  hintButtonLabel: {
-    de: 'Tipp & Zwanzigerfeld',
-    en: 'Hint & 20-Frame',
-  },
-  retryHintMessage: {
-    de: 'Fast! Schau dir die Hilfe an und versuche es noch einmal.',
-    en: 'Almost! Check the visual helper and try again.',
-  },
+  subjectLabel: bi('Mathematik', 'Mathematics'),
+  gradeLabel: bi('1. Klasse', '1st Grade'),
+  subtitle: bi('1. Klasse • Lehrplan 21', '1st Grade • Swiss Lehrplan 21'),
+  hintButtonLabel: bi('Tipp & Zwanzigerfeld', 'Hint & 20-Frame'),
+  retryHintMessage: bi(
+    'Fast! Schau dir die Hilfe an und versuche es noch einmal.',
+    'Almost! Check the visual helper and try again.'
+  ),
   topics: G1_TOPICS,
   levels: {
     de: {

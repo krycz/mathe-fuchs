@@ -1,15 +1,10 @@
 import type { Timestamp } from 'firebase/firestore';
 
 export type Language = 'de' | 'en';
-
 export type LocalizedString = Record<Language, string>;
-
 export type SubjectId = 'math';
-
 export type GradeId = 1 | 3;
-
 export type ModuleId = 'math-g1' | 'math-g3';
-
 export type Difficulty = 1 | 2 | 3;
 
 export const G1_CATEGORY_KEYS = [
@@ -38,10 +33,6 @@ export const ALL_TOPIC_KEYS = [...G1_CATEGORY_KEYS, ...G3_CATEGORY_KEYS] as cons
 export type G1CategoryKey = (typeof G1_CATEGORY_KEYS)[number];
 export type G3CategoryKey = (typeof G3_CATEGORY_KEYS)[number];
 export type TopicKey = (typeof ALL_TOPIC_KEYS)[number];
-
-// Backwards-compatible alias for Grade 1 category map stored on legacy ChildProfile.settings
-export const CATEGORY_KEYS = G1_CATEGORY_KEYS;
-export type CategoryKey = G1CategoryKey;
 export type CategoryMap = Record<G1CategoryKey, boolean>;
 
 export const ALL_TIMES_TABLES = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
@@ -71,14 +62,6 @@ export interface G3ModuleConfig {
 export interface ModuleSettingsMap {
   'math-g1'?: G1ModuleConfig;
   'math-g3'?: G3ModuleConfig;
-}
-
-export interface FamilyPreferences {
-  uid: string;
-  lang: Language;
-  selectedChildId: string;
-  createdAt: Timestamp | null;
-  updatedAt: Timestamp | null;
 }
 
 export interface ChildProfile {
@@ -115,14 +98,9 @@ export interface AttemptLog {
   createdAt: Timestamp | null;
 }
 
-export const DEFAULT_CATEGORIES: CategoryMap = {
-  counting: true,
-  bonds: true,
-  addsub: true,
-  doublehalf: true,
-  compare: true,
-  money: true,
-};
+export const DEFAULT_CATEGORIES = Object.fromEntries(
+  G1_CATEGORY_KEYS.map((k) => [k, true])
+) as CategoryMap;
 
 export const DEFAULT_CHILD_SETTINGS: ChildSettings = {
   difficulty: 1,
@@ -169,51 +147,14 @@ export type SymmetryShapeKind =
   | 'heart'
   | 'arrow';
 
-export type VisualAid =
-  | {
-      type: 'twentyFrame';
-      primary: number;
-      secondary: number;
-      showSecondaryOnlyOnHint?: boolean;
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'twentyFrameSubtract';
-      total: number;
-      subtracted: number;
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'doubleRows';
-      base: number;
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'halfRows';
-      full: number;
-      half: number;
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'compareBars';
-      leftVal: number;
-      rightVal: number;
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'swissCoins';
-      unit: 'Fr.' | 'Rp.';
-      coins: number[];
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'placeValue';
-      hundreds: number;
-      tens: number;
-      ones: number;
-      hideDigits?: boolean;
-      alwaysShow: boolean;
-    }
+export type VisualAid = { alwaysShow: boolean } & (
+  | { type: 'twentyFrame'; primary: number; secondary: number; showSecondaryOnlyOnHint?: boolean }
+  | { type: 'twentyFrameSubtract'; total: number; subtracted: number }
+  | { type: 'doubleRows'; base: number }
+  | { type: 'halfRows'; full: number; half: number }
+  | { type: 'compareBars'; leftVal: number; rightVal: number }
+  | { type: 'swissCoins'; unit: 'Fr.' | 'Rp.'; coins: number[] }
+  | { type: 'placeValue'; hundreds: number; tens: number; ones: number; hideDigits?: boolean }
   | {
       type: 'numberLine';
       min: number;
@@ -222,20 +163,12 @@ export type VisualAid =
       target: number;
       hideTargetLabel?: boolean;
       jumps?: { from: number; to: number; label: string }[];
-      alwaysShow: boolean;
     }
-  | {
-      type: 'hundredArray';
-      rows: number;
-      cols: number;
-      remainder?: number;
-      alwaysShow: boolean;
-    }
+  | { type: 'hundredArray'; rows: number; cols: number; remainder?: number }
   | {
       type: 'swissMoneyMixed';
       items: { value: number; unit: 'Fr.' | 'Rp.'; kind: 'note' | 'coin' }[];
       priceTag?: LocalizedString;
-      alwaysShow: boolean;
     }
   | {
       type: 'analogClock';
@@ -244,58 +177,29 @@ export type VisualAid =
       endHours?: number;
       endMinutes?: number;
       caption?: LocalizedString;
-      alwaysShow: boolean;
     }
-  | {
-      type: 'numberPyramid';
-      /** [bottom0, bottom1, bottom2, mid0, mid1, top] */
-      cells: [string, string, string, string, string, string];
-      missingIndex: number;
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'geometryVisual';
-      variant: 'solid';
-      solid: SolidKind;
-      alwaysShow: boolean;
-    }
+  /** cells: [bottom0, bottom1, bottom2, mid0, mid1, top] */
+  | { type: 'numberPyramid'; cells: [string, string, string, string, string, string]; missingIndex: number }
+  | { type: 'geometryVisual'; variant: 'solid'; solid: SolidKind }
   | {
       type: 'geometryVisual';
       variant: 'symmetry';
       shape: SymmetryShapeKind;
       axesCount: number;
       showAxesOnHint?: boolean;
-      alwaysShow: boolean;
     }
-  | {
-      type: 'geometryVisual';
-      variant: 'dice';
-      top: number;
-      front: number;
-      right: number;
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'geometryVisual';
-      variant: 'cubeBuilding';
-      /** 2D grid of stack heights [row][col] */
-      stacks: number[][];
-      alwaysShow: boolean;
-    }
+  | { type: 'geometryVisual'; variant: 'dice'; top: number; front: number; right: number }
+  /** stacks: 2D grid of stack heights [row][col] */
+  | { type: 'geometryVisual'; variant: 'cubeBuilding'; stacks: number[][] }
   | {
       type: 'barChart';
       title: LocalizedString;
       bars: { label: LocalizedString; value: number; color: string }[];
       maxY: number;
       stepY: number;
-      alwaysShow: boolean;
     }
-  | {
-      type: 'strategySteps';
-      title: LocalizedString;
-      steps: LocalizedString[];
-      alwaysShow: boolean;
-    };
+  | { type: 'strategySteps'; title: LocalizedString; steps: LocalizedString[] }
+);
 
 export type ProblemInputType = 'number' | 'compare' | 'quotientRemainder' | 'choice';
 

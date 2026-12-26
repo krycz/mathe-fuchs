@@ -8,6 +8,7 @@ import type {
   Problem,
   SubjectId,
   TopicKey,
+  VisualAid,
 } from '../types';
 
 export interface TopicCopy {
@@ -24,11 +25,6 @@ export interface TopicDefinition<TTopic extends TopicKey = TopicKey> {
   copy: Record<Language, TopicCopy>;
 }
 
-export interface LevelCopy {
-  title: string;
-  desc: string;
-}
-
 export interface CurriculumModule<TConfig = unknown, TTopic extends TopicKey = TopicKey> {
   id: ModuleId;
   subject: SubjectId;
@@ -40,11 +36,22 @@ export interface CurriculumModule<TConfig = unknown, TTopic extends TopicKey = T
   hintButtonLabel: LocalizedString;
   retryHintMessage: LocalizedString;
   topics: readonly TopicDefinition<TTopic>[];
-  levels: Record<Language, Record<Difficulty, LevelCopy>>;
+  levels: Record<Language, Record<Difficulty, { title: string; desc: string }>>;
   defaultConfig: TConfig;
   resolveConfig: (child: ChildProfile) => TConfig;
-  generateProblem: (config: TConfig, previousQuestion?: string) => Problem;
+  generateProblem: (config: TConfig) => Problem;
 }
+
+export const bi = (de: string, en = de): LocalizedString => ({ de, en });
+
+export const compareSign = (left: number, right: number): '<' | '=' | '>' =>
+  left < right ? '<' : left > right ? '>' : '=';
+
+export const strategyVisual = (
+  title: LocalizedString,
+  steps: LocalizedString[],
+  alwaysShow = false
+): VisualAid => ({ type: 'strategySteps', title, steps, alwaysShow });
 
 export function randInt(min: number, max: number): number {
   const lo = Math.ceil(min);
@@ -52,16 +59,11 @@ export function randInt(min: number, max: number): number {
   return Math.floor(Math.random() * (hi - lo + 1)) + lo;
 }
 
-export function pickRandom<T>(items: readonly T[]): T {
-  return items[randInt(0, items.length - 1)];
-}
+export const pickRandom = <T,>(items: readonly T[]): T => items[randInt(0, items.length - 1)];
 
-export function makeProblemId(): string {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-}
+export const makeProblemId = (): string => `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
 export function formatChNumber(n: number, lang: Language = 'de'): string {
   if (Math.abs(n) < 1000) return String(n);
-  const sep = lang === 'de' ? "'" : ',';
-  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+  return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, lang === 'de' ? "'" : ',');
 }

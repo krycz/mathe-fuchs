@@ -7,7 +7,6 @@ import {
   type G1ModuleConfig,
   type GradeId,
   type Language,
-  type ModuleId,
   type Problem,
   type SubjectId,
   type TopicKey,
@@ -21,76 +20,41 @@ export const CURRICULUM_LIST: readonly CurriculumModule<any, any>[] = [
   mathGrade3Module,
 ];
 
-export function makeModuleId(subject: SubjectId, grade: GradeId): ModuleId {
-  return `${subject}-g${grade}` as ModuleId;
-}
-
-export function getCurriculumModule(
+export const getCurriculumModule = (
   subject: SubjectId,
   grade: GradeId
-): CurriculumModule<any, any> {
-  const id = makeModuleId(subject, grade);
-  return CURRICULUM_LIST.find((m) => m.id === id) ?? mathGrade1Module;
-}
+): CurriculumModule<any, any> =>
+  CURRICULUM_LIST.find((m) => m.subject === subject && m.grade === grade) ?? mathGrade1Module;
 
-export function getModuleById(id: ModuleId): CurriculumModule<any, any> {
-  return CURRICULUM_LIST.find((m) => m.id === id) ?? mathGrade1Module;
-}
+export const getChildModule = (child: ChildProfile): CurriculumModule<any, any> =>
+  getCurriculumModule(child.subject, child.grade);
 
-export function getChildModule(child: ChildProfile): CurriculumModule<any, any> {
-  return getCurriculumModule(child.subject, child.grade);
-}
-
-export function getChildDifficulty(child: ChildProfile): Difficulty {
+export const getChildDifficulty = (child: ChildProfile): Difficulty => {
   const mod = getChildModule(child);
-  const cfg = mod.resolveConfig(child) as { difficulty: Difficulty };
-  return cfg.difficulty;
-}
+  return (mod.resolveConfig(child) as { difficulty: Difficulty }).difficulty;
+};
 
-export function generateProblemForChild(
-  child: ChildProfile,
-  previousQuestion?: string
-): Problem {
+export function generateProblemForChild(child: ChildProfile, previousQuestion?: string): Problem {
   const mod = getChildModule(child);
   const cfg = mod.resolveConfig(child);
-  return mod.generateProblem(cfg, previousQuestion);
-}
-
-const TOPIC_INDEX: Map<
-  TopicKey,
-  { color: string; moduleId: ModuleId; copy: Record<Language, TopicCopy> }
-> = new Map();
-
-for (const mod of CURRICULUM_LIST) {
-  for (const topic of mod.topics) {
-    TOPIC_INDEX.set(topic.id, {
-      color: topic.color,
-      moduleId: mod.id,
-      copy: topic.copy,
-    });
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const problem = mod.generateProblem(cfg);
+    if (!previousQuestion || problem.questionText !== previousQuestion) return problem;
   }
+  return mod.generateProblem(cfg);
 }
 
-export function getTopicColor(topic: TopicKey): string {
-  return TOPIC_INDEX.get(topic)?.color ?? '#64748b';
-}
+const TOPIC_INDEX = new Map(CURRICULUM_LIST.flatMap((m) => m.topics.map((t) => [t.id, t])));
 
-export function getTopicCopy(topic: TopicKey, lang: Language): TopicCopy {
-  const found = TOPIC_INDEX.get(topic);
-  if (found) return found.copy[lang];
-  return { name: topic, short: topic, desc: '' };
-}
+export const getTopicColor = (topic: TopicKey): string => TOPIC_INDEX.get(topic)?.color ?? '#64748b';
+
+export const getTopicCopy = (topic: TopicKey, lang: Language): TopicCopy =>
+  TOPIC_INDEX.get(topic)?.copy[lang] ?? { name: topic, short: topic, desc: '' };
 
 export function syncLegacyG1Settings(g1: G1ModuleConfig): ChildSettings {
   const categories = { ...DEFAULT_CATEGORIES };
-  for (const key of G1_CATEGORY_KEYS) {
-    categories[key] = g1.enabledTopics.includes(key);
-  }
-  return {
-    difficulty: g1.difficulty,
-    allowBridging: g1.allowBridging,
-    categories,
-  };
+  for (const key of G1_CATEGORY_KEYS) categories[key] = g1.enabledTopics.includes(key);
+  return { difficulty: g1.difficulty, allowBridging: g1.allowBridging, categories };
 }
 
 export function checkProblemAnswer(
@@ -100,11 +64,9 @@ export function checkProblemAnswer(
 ): boolean {
   const p = primaryInput.trim();
   if (!p) return false;
-
   if (problem.inputType === 'compare' || problem.inputType === 'choice') {
     return p === problem.correctAnswer;
   }
-
   if (problem.inputType === 'quotientRemainder') {
     const s = secondaryInput.trim();
     if (!s) return false;
@@ -117,7 +79,6 @@ export function checkProblemAnswer(
       r === problem.expectedRemainder
     );
   }
-
   const num = Number(p);
   return Number.isFinite(num) && num === Number(problem.correctAnswer);
 }

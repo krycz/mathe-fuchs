@@ -11,6 +11,9 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type DocumentData,
+  type DocumentReference,
+  type Timestamp,
 } from 'firebase/firestore';
 import { ExternalLink, LogIn, RotateCw } from 'lucide-react';
 import { Header } from './components/Header';
@@ -41,6 +44,7 @@ import {
   G1_CATEGORY_KEYS,
   G3_CATEGORY_KEYS,
   type AttemptLog,
+  type CategoryMap,
   type ChildProfile,
   type Difficulty,
   type FeedbackState,
@@ -55,14 +59,19 @@ import {
   type TopicKey,
 } from './types';
 
-function makeGuestChild(name: string): ChildProfile {
+function makeDefaultChildFields(
+  ownerId: string,
+  name: string,
+  avatar = '🦊',
+  grade: GradeId = 1,
+  subject: SubjectId = 'math'
+) {
   return {
-    id: 'preview-child',
-    ownerId: '',
+    ownerId,
     name,
-    avatar: '🦊',
-    subject: 'math',
-    grade: 1,
+    avatar,
+    subject,
+    grade,
     stars: 0,
     streak: 0,
     bestStreak: 0,
@@ -72,23 +81,31 @@ function makeGuestChild(name: string): ChildProfile {
       categories: { ...DEFAULT_CHILD_SETTINGS.categories },
     },
     moduleSettings: {
-      'math-g1': {
-        ...DEFAULT_G1_CONFIG,
-        enabledTopics: [...DEFAULT_G1_CONFIG.enabledTopics],
-      },
+      'math-g1': { ...DEFAULT_G1_CONFIG, enabledTopics: [...DEFAULT_G1_CONFIG.enabledTopics] },
       'math-g3': {
         ...DEFAULT_G3_CONFIG,
         enabledTopics: [...DEFAULT_G3_CONFIG.enabledTopics],
         timesTables: [...DEFAULT_G3_CONFIG.timesTables],
       },
     },
-    createdAt: null,
-    updatedAt: null,
   };
 }
 
-function parseDifficulty(val: unknown): Difficulty {
-  return val === 2 || val === 3 ? val : 1;
+const makeGuestChild = (name: string): ChildProfile => ({
+  id: 'preview-child',
+  ...makeDefaultChildFields('', name),
+  createdAt: null,
+  updatedAt: null,
+});
+
+const parseDifficulty = (val: unknown): Difficulty => (val === 2 || val === 3 ? val : 1);
+
+const toMillis = (ts: Timestamp | null | undefined, fallback: number): number =>
+  ts && typeof ts.toMillis === 'function' ? ts.toMillis() : fallback;
+
+function filterAllowed<T>(raw: unknown, allowed: readonly T[], coerce?: (v: unknown) => unknown): T[] {
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((v): v is T => allowed.includes((coerce ? coerce(v) : v) as T));
 }
 
 function parseModuleSettings(raw: unknown): ModuleSettingsMap {
@@ -98,10 +115,7 @@ function parseModuleSettings(raw: unknown): ModuleSettingsMap {
 
   if (obj['math-g1'] && typeof obj['math-g1'] === 'object') {
     const g1 = obj['math-g1'] as Record<string, unknown>;
-    const rawTopics = Array.isArray(g1.enabledTopics) ? g1.enabledTopics : [];
-    const enabledTopics = rawTopics.filter((t): t is G1CategoryKey =>
-      (G1_CATEGORY_KEYS as readonly string[]).includes(String(t))
-    );
+    const enabledTopics = filterAllowed<G1CategoryKey>(g1.enabledTopics, G1_CATEGORY_KEYS, String);
     if (enabledTopics.length > 0) {
       result['math-g1'] = {
         difficulty: parseDifficulty(g1.difficulty),
@@ -113,14 +127,8 @@ function parseModuleSettings(raw: unknown): ModuleSettingsMap {
 
   if (obj['math-g3'] && typeof obj['math-g3'] === 'object') {
     const g3 = obj['math-g3'] as Record<string, unknown>;
-    const rawTopics = Array.isArray(g3.enabledTopics) ? g3.enabledTopics : [];
-    const enabledTopics = rawTopics.filter((t): t is G3CategoryKey =>
-      (G3_CATEGORY_KEYS as readonly string[]).includes(String(t))
-    );
-    const rawTables = Array.isArray(g3.timesTables) ? g3.timesTables : [];
-    const timesTables = rawTables.filter((n): n is TimesTableNumber =>
-      (ALL_TIMES_TABLES as readonly number[]).includes(Number(n))
-    );
+    const enabledTopics = filterAllowed<G3CategoryKey>(g3.enabledTopics, G3_CATEGORY_KEYS, String);
+    const timesTables = filterAllowed<TimesTableNumber>(g3.timesTables, ALL_TIMES_TABLES, Number);
     if (enabledTopics.length > 0) {
       result['math-g3'] = {
         difficulty: parseDifficulty(g3.difficulty),
@@ -132,6 +140,65 @@ function parseModuleSettings(raw: unknown): ModuleSettingsMap {
   }
 
   return result;
+}
+
+function parseChildDoc(id: string, data: DocumentData, fallbackUid: string): ChildProfile {
+  const categories = Object.fromEntries(
+    G1_CATEGORY_KEYS.map((k) => [k, Boolean(data.settings?.categories?.[k] ?? true)])
+  ) as CategoryMap;
+  return {
+    id,
+    ownerId: String(data.ownerId ?? fallbackUid),
+    name: String(data.name ?? 'Kind 1'),
+    avatar: String(data.avatar ?? '🦊'),
+    subject: 'math',
+    grade: data.grade === 3 ? 3 : 1,
+    stars: Number(data.stars ?? 0),
+    streak: Number(data.streak ?? 0),
+    bestStreak: Number(data.bestStreak ?? 0),
+    settings: {
+      difficulty: parseDifficulty(data.settings?.difficulty),
+      allowBridging: Boolean(data.settings?.allowBridging),
+      categories,
+    },
+    moduleSettings: parseModuleSettings(data.moduleSettings),
+    createdAt: data.createdAt ?? null,
+    updatedAt: data.updatedAt ?? null,
+  };
+}
+
+function parseAttemptDoc(id: string, data: DocumentData, fallbackUid: string): AttemptLog {
+  const rawCat = String(data.category ?? 'addsub');
+  const category: TopicKey = (ALL_TOPIC_KEYS as readonly string[]).includes(rawCat)
+    ? (rawCat as TopicKey)
+    : 'addsub';
+  const grade: GradeId =
+    data.grade === 3 || (G3_CATEGORY_KEYS as readonly string[]).includes(category) ? 3 : 1;
+  return {
+    id,
+    ownerId: String(data.ownerId ?? fallbackUid),
+    childId: String(data.childId ?? ''),
+    childName: String(data.childName ?? ''),
+    subject: 'math',
+    grade,
+    category,
+    difficulty: parseDifficulty(data.difficulty),
+    question: String(data.question ?? ''),
+    expectedAnswer: String(data.expectedAnswer ?? ''),
+    firstTry: Boolean(data.firstTry),
+    attemptsCount: Number(data.attemptsCount ?? 1),
+    durationSec: Number(data.durationSec ?? 0),
+    hintUsed: Boolean(data.hintUsed),
+    createdAt: data.createdAt ?? null,
+  };
+}
+
+async function deleteDocsInBatches(refs: DocumentReference[]): Promise<void> {
+  for (let i = 0; i < refs.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const ref of refs.slice(i, i + 400)) batch.delete(ref);
+    await batch.commit();
+  }
 }
 
 interface PendingAttemptPayload {
@@ -165,18 +232,12 @@ export function App() {
   const [failedSaves, setFailedSaves] = useState<Record<string, FailedSaveItem>>({});
 
   const t = TRANSLATIONS[lang];
-
-  // Guest preview profile (strictly read-only in UI until user signs in on save)
   const guestChild = useMemo(() => makeGuestChild(t.defaultChildName), [t.defaultChildName]);
   const activeChildren = user && childrenList.length > 0 ? childrenList : [guestChild];
-  const selectedChild =
-    activeChildren.find((c) => c.id === selectedChildId) ?? activeChildren[0];
+  const selectedChild = activeChildren.find((c) => c.id === selectedChildId) ?? activeChildren[0];
   const activeModule = getChildModule(selectedChild);
 
-  // Current exercise state
-  const [problem, setProblem] = useState<Problem>(() =>
-    generateProblemForChild(makeGuestChild('Kind 1'))
-  );
+  const [problem, setProblem] = useState<Problem>(() => generateProblemForChild(makeGuestChild('Kind 1')));
   const [userInput, setUserInput] = useState('');
   const [secondaryInput, setSecondaryInput] = useState('');
   const [activeSlot, setActiveSlot] = useState<InputSlot>('primary');
@@ -185,15 +246,15 @@ export function App() {
   const [attemptsCount, setAttemptsCount] = useState(0);
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
   const [submitting, setSubmitting] = useState(false);
+
   const startTimeRef = useRef<number>(Date.now());
   const seededUidRef = useRef<string | null>(null);
   const lastUidRef = useRef<string | null>(null);
   const saveQueueRef = useRef<Record<string, Promise<void>>>({});
   const activeSavesCountRef = useRef<number>(0);
+  const pendingSaveRef = useRef<PendingAttemptPayload | null>(null);
   const langRef = useRef<Language>(lang);
   langRef.current = lang;
-
-  const pendingSaveRef = useRef<PendingAttemptPayload | null>(null);
 
   const exerciseContextKey = `${selectedChild.id}:${selectedChild.subject}:${selectedChild.grade}:${JSON.stringify(selectedChild.settings)}:${JSON.stringify(selectedChild.moduleSettings)}`;
   const lastExerciseContextRef = useRef<string>(exerciseContextKey);
@@ -216,7 +277,6 @@ export function App() {
     startTimeRef.current = Date.now();
   }, []);
 
-  // Keep the active problem synced with the resolved child ID, grade & module settings
   useEffect(() => {
     if (lastExerciseContextRef.current !== exerciseContextKey) {
       lastExerciseContextRef.current = exerciseContextKey;
@@ -226,21 +286,14 @@ export function App() {
 
   // Auth listener + gated Firestore realtime listeners
   useEffect(() => {
-    let unsubFamily: (() => void) | null = null;
-    let unsubChildren: (() => void) | null = null;
-    let unsubAttempts: (() => void) | null = null;
-
-    const cleanupListeners = () => {
-      unsubFamily?.();
-      unsubChildren?.();
-      unsubAttempts?.();
-      unsubFamily = null;
-      unsubChildren = null;
-      unsubAttempts = null;
+    let unsubs: (() => void)[] = [];
+    const cleanup = () => {
+      for (const fn of unsubs) fn();
+      unsubs = [];
     };
 
     const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
-      cleanupListeners();
+      cleanup();
       const nextUid = nextUser?.uid ?? null;
       const prevUid = lastUidRef.current;
       if (prevUid !== nextUid) {
@@ -249,254 +302,130 @@ export function App() {
         setAttempts([]);
         setSelectedChildId('');
         setFailedSaves({});
-        if (prevUid !== null || nextUid === null) {
-          pendingSaveRef.current = null;
-        }
+        if (prevUid !== null || nextUid === null) pendingSaveRef.current = null;
         seededUidRef.current = null;
         saveQueueRef.current = {};
       }
       setUser(nextUser);
       setAuthReady(true);
       setFamilyLoaded(false);
-
-      if (!nextUser) {
-        return;
-      }
+      if (!nextUser) return;
 
       const uid = nextUser.uid;
+      const onListenerError = (op: OperationType, path: string) => (err: Error) => {
+        if (op === OperationType.GET) setFamilyLoaded(true);
+        setErrorBanner(err.message);
+        handleFirestoreError(err, op, path);
+      };
 
-      // 1. Family preferences doc
-      unsubFamily = onSnapshot(
-        doc(db, 'families', uid),
-        (snap) => {
-          if (snap.exists()) {
-            const data = snap.data();
-            if (data.lang === 'de' || data.lang === 'en') {
-              setLang(data.lang);
-            }
-            if (typeof data.selectedChildId === 'string' && data.selectedChildId) {
-              setSelectedChildId(data.selectedChildId);
-            }
-          }
-          setFamilyLoaded(true);
-        },
-        (err) => {
-          setFamilyLoaded(true);
-          setErrorBanner(err.message);
-          handleFirestoreError(err, OperationType.GET, `families/${uid}`);
-        }
-      );
-
-      // 2. Child profiles scoped strictly to ownerId == uid
-      const childrenQuery = query(
-        collection(db, 'children'),
-        where('ownerId', '==', uid)
-      );
-      unsubChildren = onSnapshot(
-        childrenQuery,
-        (snap) => {
-          const loaded: ChildProfile[] = snap.docs
-            .map((d) => {
-              const data = d.data();
-              const grade: GradeId = data.grade === 3 ? 3 : 1;
-              const subject: SubjectId = 'math';
-              return {
-                id: d.id,
-                ownerId: String(data.ownerId ?? uid),
-                name: String(data.name ?? 'Kind 1'),
-                avatar: String(data.avatar ?? '🦊'),
-                subject,
-                grade,
-                stars: Number(data.stars ?? 0),
-                streak: Number(data.streak ?? 0),
-                bestStreak: Number(data.bestStreak ?? 0),
-                settings: {
-                  difficulty: parseDifficulty(data.settings?.difficulty),
-                  allowBridging: Boolean(data.settings?.allowBridging),
-                  categories: {
-                    counting: Boolean(data.settings?.categories?.counting ?? true),
-                    bonds: Boolean(data.settings?.categories?.bonds ?? true),
-                    addsub: Boolean(data.settings?.categories?.addsub ?? true),
-                    doublehalf: Boolean(data.settings?.categories?.doublehalf ?? true),
-                    compare: Boolean(data.settings?.categories?.compare ?? true),
-                    money: Boolean(data.settings?.categories?.money ?? true),
-                  },
-                },
-                moduleSettings: parseModuleSettings(data.moduleSettings),
-                createdAt: data.createdAt ?? null,
-                updatedAt: data.updatedAt ?? null,
-              };
-            })
-            .sort((a, b) => {
-              const ta =
-                a.createdAt && typeof a.createdAt.toMillis === 'function'
-                  ? a.createdAt.toMillis()
-                  : 0;
-              const tb =
-                b.createdAt && typeof b.createdAt.toMillis === 'function'
-                  ? b.createdAt.toMillis()
-                  : 0;
-              return ta - tb;
-            });
-
-          setChildrenList(loaded);
-
-          // Seed initial child & family doc once on first-ever sign-in (only after server confirmation)
-          if (loaded.length === 0 && !snap.metadata.fromCache && seededUidRef.current !== uid) {
-            seededUidRef.current = uid;
-            void (async () => {
-              try {
-                const defaultChildId = `default-${uid}`;
-                await runTransaction(db, async (tx) => {
-                  const famRef = doc(db, 'families', uid);
-                  const famSnap = await tx.get(famRef);
-                  const childRef = doc(db, 'children', defaultChildId);
-                  const childSnap = await tx.get(childRef);
-                  if (!childSnap.exists()) {
-                    tx.set(childRef, {
-                      ownerId: uid,
-                      name: langRef.current === 'en' ? 'Child 1' : 'Kind 1',
-                      avatar: '🦊',
-                      subject: 'math',
-                      grade: 1,
-                      stars: 0,
-                      streak: 0,
-                      bestStreak: 0,
-                      settings: {
-                        difficulty: DEFAULT_CHILD_SETTINGS.difficulty,
-                        allowBridging: DEFAULT_CHILD_SETTINGS.allowBridging,
-                        categories: { ...DEFAULT_CHILD_SETTINGS.categories },
-                      },
-                      moduleSettings: {
-                        'math-g1': {
-                          ...DEFAULT_G1_CONFIG,
-                          enabledTopics: [...DEFAULT_G1_CONFIG.enabledTopics],
-                        },
-                        'math-g3': {
-                          ...DEFAULT_G3_CONFIG,
-                          enabledTopics: [...DEFAULT_G3_CONFIG.enabledTopics],
-                          timesTables: [...DEFAULT_G3_CONFIG.timesTables],
-                        },
-                      },
-                      createdAt: serverTimestamp(),
-                      updatedAt: serverTimestamp(),
-                    });
-                  }
-                  if (!famSnap.exists()) {
-                    tx.set(famRef, {
-                      uid,
-                      lang: langRef.current,
-                      selectedChildId: defaultChildId,
-                      createdAt: serverTimestamp(),
-                      updatedAt: serverTimestamp(),
-                    });
-                  } else if (!famSnap.data().selectedChildId) {
-                    tx.update(famRef, {
-                      selectedChildId: defaultChildId,
-                      updatedAt: serverTimestamp(),
-                    });
-                  }
-                });
-                setSelectedChildId(defaultChildId);
-              } catch (err) {
-                setErrorBanner(err instanceof Error ? err.message : String(err));
+      unsubs.push(
+        onSnapshot(
+          doc(db, 'families', uid),
+          (snap) => {
+            if (snap.exists()) {
+              const data = snap.data();
+              if (data.lang === 'de' || data.lang === 'en') setLang(data.lang);
+              if (typeof data.selectedChildId === 'string' && data.selectedChildId) {
+                setSelectedChildId(data.selectedChildId);
               }
-            })();
-          }
-        },
-        (err) => {
-          setErrorBanner(err.message);
-          handleFirestoreError(err, OperationType.LIST, 'children');
-        }
-      );
+            }
+            setFamilyLoaded(true);
+          },
+          onListenerError(OperationType.GET, `families/${uid}`)
+        ),
+        onSnapshot(
+          query(collection(db, 'children'), where('ownerId', '==', uid)),
+          (snap) => {
+            const loaded = snap.docs
+              .map((d) => parseChildDoc(d.id, d.data(), uid))
+              .sort((a, b) => toMillis(a.createdAt, 0) - toMillis(b.createdAt, 0));
+            setChildrenList(loaded);
 
-      // 3. Attempts log scoped strictly to ownerId == uid
-      const attemptsQuery = query(
-        collection(db, 'attempts'),
-        where('ownerId', '==', uid)
-      );
-      unsubAttempts = onSnapshot(
-        attemptsQuery,
-        (snap) => {
-          const loaded: AttemptLog[] = snap.docs
-            .map((d): AttemptLog => {
-              const data = d.data();
-              const rawCat = String(data.category ?? 'addsub');
-              const category: TopicKey = (ALL_TOPIC_KEYS as readonly string[]).includes(rawCat)
-                ? (rawCat as TopicKey)
-                : 'addsub';
-              const inferredGrade: GradeId =
-                data.grade === 3 ||
-                (G3_CATEGORY_KEYS as readonly string[]).includes(category)
-                  ? 3
-                  : 1;
-              return {
-                id: d.id,
-                ownerId: String(data.ownerId ?? uid),
-                childId: String(data.childId ?? ''),
-                childName: String(data.childName ?? ''),
-                subject: 'math',
-                grade: inferredGrade,
-                category,
-                difficulty: parseDifficulty(data.difficulty),
-                question: String(data.question ?? ''),
-                expectedAnswer: String(data.expectedAnswer ?? ''),
-                firstTry: Boolean(data.firstTry),
-                attemptsCount: Number(data.attemptsCount ?? 1),
-                durationSec: Number(data.durationSec ?? 0),
-                hintUsed: Boolean(data.hintUsed),
-                createdAt: data.createdAt ?? null,
-              };
-            })
-            .sort((a, b) => {
-              const ta =
-                a.createdAt && typeof a.createdAt.toMillis === 'function'
-                  ? a.createdAt.toMillis()
-                  : Date.now();
-              const tb =
-                b.createdAt && typeof b.createdAt.toMillis === 'function'
-                  ? b.createdAt.toMillis()
-                  : Date.now();
-              return tb - ta;
-            });
-          setAttempts(loaded);
-        },
-        (err) => {
-          setErrorBanner(err.message);
-          handleFirestoreError(err, OperationType.LIST, 'attempts');
-        }
+            // Seed initial child & family doc once on first-ever sign-in (after server confirmation)
+            if (loaded.length === 0 && !snap.metadata.fromCache && seededUidRef.current !== uid) {
+              seededUidRef.current = uid;
+              void (async () => {
+                try {
+                  const defaultChildId = `default-${uid}`;
+                  await runTransaction(db, async (tx) => {
+                    const famRef = doc(db, 'families', uid);
+                    const famSnap = await tx.get(famRef);
+                    const childRef = doc(db, 'children', defaultChildId);
+                    const childSnap = await tx.get(childRef);
+                    if (!childSnap.exists()) {
+                      tx.set(childRef, {
+                        ...makeDefaultChildFields(uid, langRef.current === 'en' ? 'Child 1' : 'Kind 1'),
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp(),
+                      });
+                    }
+                    if (!famSnap.exists()) {
+                      tx.set(famRef, {
+                        uid,
+                        lang: langRef.current,
+                        selectedChildId: defaultChildId,
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp(),
+                      });
+                    } else if (!famSnap.data().selectedChildId) {
+                      tx.update(famRef, { selectedChildId: defaultChildId, updatedAt: serverTimestamp() });
+                    }
+                  });
+                  setSelectedChildId(defaultChildId);
+                } catch (err) {
+                  setErrorBanner(err instanceof Error ? err.message : String(err));
+                }
+              })();
+            }
+          },
+          onListenerError(OperationType.LIST, 'children')
+        ),
+        onSnapshot(
+          query(collection(db, 'attempts'), where('ownerId', '==', uid)),
+          (snap) => {
+            const now = Date.now();
+            setAttempts(
+              snap.docs
+                .map((d) => parseAttemptDoc(d.id, d.data(), uid))
+                .sort((a, b) => toMillis(b.createdAt, now) - toMillis(a.createdAt, now))
+            );
+          },
+          onListenerError(OperationType.LIST, 'attempts')
+        )
       );
     });
 
     return () => {
-      cleanupListeners();
+      cleanup();
       unsubAuth();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const ensureSignedIn = useCallback(async (): Promise<User | null> => {
     if (auth.currentUser) return auth.currentUser;
     const res = await signInWithGoogle();
-    if (res.needsExternalBrowser) {
-      setNeedsExternalBrowser(true);
-    }
-    if (res.errorMessage) {
-      setErrorBanner(res.errorMessage);
-    } else {
-      setErrorBanner(null);
-    }
+    if (res.needsExternalBrowser) setNeedsExternalBrowser(true);
+    setErrorBanner(res.errorMessage);
     return res.user;
   }, []);
 
-  const handleSignInClick = () => {
-    void ensureSignedIn();
-  };
-
-  const handleSignOutClick = async () => {
-    setErrorBanner(null);
-    await signOutUser();
-    setMode('practice');
+  const runSignedInWrite = async <T,>(
+    op: OperationType,
+    path: string,
+    fn: (u: User) => Promise<T>,
+    guard = true
+  ): Promise<T | undefined> => {
+    const currentUser = await ensureSignedIn();
+    if (!currentUser || !guard) return undefined;
+    setIsSyncing(true);
+    try {
+      return await fn(currentUser);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : String(err));
+      handleFirestoreError(err, op, path);
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
   const upsertFamilyPrefs = useCallback(
@@ -505,19 +434,13 @@ export function App() {
         const famRef = doc(db, 'families', uid);
         const famSnap = await tx.get(famRef);
         if (famSnap.exists()) {
-          tx.update(famRef, {
-            ...patch,
-            updatedAt: serverTimestamp(),
-          });
+          tx.update(famRef, { ...patch, updatedAt: serverTimestamp() });
         } else {
           tx.set(famRef, {
             uid,
             lang: patch.lang ?? langRef.current,
             selectedChildId:
-              patch.selectedChildId ??
-              (selectedChildId && selectedChildId !== 'preview-child'
-                ? selectedChildId
-                : ''),
+              patch.selectedChildId ?? (selectedChildId && selectedChildId !== 'preview-child' ? selectedChildId : ''),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
@@ -531,10 +454,9 @@ export function App() {
     const nextLang: Language = lang === 'de' ? 'en' : 'de';
     setLang(nextLang);
     if (!auth.currentUser) return;
-    const uid = auth.currentUser.uid;
     setIsSyncing(true);
     try {
-      await upsertFamilyPrefs(uid, { lang: nextLang });
+      await upsertFamilyPrefs(auth.currentUser.uid, { lang: nextLang });
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : String(err));
     } finally {
@@ -544,184 +466,76 @@ export function App() {
 
   const handleSelectChild = async (childId: string) => {
     setSelectedChildId(childId);
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     if (!auth.currentUser) return;
-    const uid = auth.currentUser.uid;
     try {
-      await upsertFamilyPrefs(uid, { selectedChildId: childId });
+      await upsertFamilyPrefs(auth.currentUser.uid, { selectedChildId: childId });
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : String(err));
     }
   };
 
-  const handleAddChild = async (
-    name: string,
-    avatar: string,
-    grade: GradeId = 1,
-    subject: SubjectId = 'math'
-  ): Promise<boolean> => {
-    const currentUser = await ensureSignedIn();
-    if (!currentUser) return false;
-    setIsSyncing(true);
+  const handleAddChild = async (name: string, avatar: string, grade: GradeId = 1, subject: SubjectId = 'math') => {
     setErrorBanner(null);
-    try {
-      const cleanName = name.trim().slice(0, 40);
-      const g1Initial = {
-        ...DEFAULT_G1_CONFIG,
-        enabledTopics: [...DEFAULT_G1_CONFIG.enabledTopics],
-      };
-      const g3Initial = {
-        ...DEFAULT_G3_CONFIG,
-        enabledTopics: [...DEFAULT_G3_CONFIG.enabledTopics],
-        timesTables: [...DEFAULT_G3_CONFIG.timesTables],
-      };
+    const created = await runSignedInWrite(OperationType.CREATE, 'children', async (u) => {
       const ref = await addDoc(collection(db, 'children'), {
-        ownerId: currentUser.uid,
-        name: cleanName,
-        avatar,
-        subject,
-        grade,
-        stars: 0,
-        streak: 0,
-        bestStreak: 0,
-        settings: {
-          difficulty: DEFAULT_CHILD_SETTINGS.difficulty,
-          allowBridging: DEFAULT_CHILD_SETTINGS.allowBridging,
-          categories: { ...DEFAULT_CHILD_SETTINGS.categories },
-        },
-        moduleSettings: {
-          'math-g1': g1Initial,
-          'math-g3': g3Initial,
-        },
+        ...makeDefaultChildFields(u.uid, name.trim().slice(0, 40), avatar, grade, subject),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      await upsertFamilyPrefs(currentUser.uid, { selectedChildId: ref.id });
+      await upsertFamilyPrefs(u.uid, { selectedChildId: ref.id });
       setSelectedChildId(ref.id);
       return true;
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : String(err));
-      handleFirestoreError(err, OperationType.CREATE, 'children');
-    } finally {
-      setIsSyncing(false);
-    }
+    });
+    return Boolean(created);
   };
 
   const handleRenameChild = async (childId: string, name: string, avatar: string) => {
-    const currentUser = await ensureSignedIn();
-    if (!currentUser || childId === 'preview-child') return;
-    setIsSyncing(true);
-    try {
-      await updateDoc(doc(db, 'children', childId), {
-        name: name.trim().slice(0, 40),
-        avatar,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : String(err));
-      handleFirestoreError(err, OperationType.UPDATE, `children/${childId}`);
-    } finally {
-      setIsSyncing(false);
-    }
+    await runSignedInWrite(
+      OperationType.UPDATE,
+      `children/${childId}`,
+      () => updateDoc(doc(db, 'children', childId), { name: name.trim().slice(0, 40), avatar, updatedAt: serverTimestamp() }),
+      childId !== 'preview-child'
+    );
   };
 
   const handleDeleteChild = async (childId: string) => {
-    const currentUser = await ensureSignedIn();
-    if (!currentUser || childId === 'preview-child' || childrenList.length <= 1) return;
-    setIsSyncing(true);
-    try {
-      const related = attempts.filter((a) => a.childId === childId);
-      if (related.length === 0) {
-        const batch = writeBatch(db);
-        batch.delete(doc(db, 'children', childId));
-        await batch.commit();
-      } else {
-        for (let i = 0; i < related.length; i += 400) {
-          const batch = writeBatch(db);
-          for (const a of related.slice(i, i + 400)) {
-            batch.delete(doc(db, 'attempts', a.id));
-          }
-          if (i + 400 >= related.length) {
-            batch.delete(doc(db, 'children', childId));
-          }
-          await batch.commit();
+    await runSignedInWrite(
+      OperationType.DELETE,
+      `children/${childId}`,
+      async () => {
+        const refs = [
+          ...attempts.filter((a) => a.childId === childId).map((a) => doc(db, 'attempts', a.id)),
+          doc(db, 'children', childId),
+        ];
+        await deleteDocsInBatches(refs);
+        if (selectedChildId === childId) {
+          const remaining = childrenList.find((c) => c.id !== childId);
+          if (remaining) setSelectedChildId(remaining.id);
         }
-      }
-      if (selectedChildId === childId) {
-        const remaining = childrenList.find((c) => c.id !== childId);
-        if (remaining) {
-          setSelectedChildId(remaining.id);
-        }
-      }
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : String(err));
-      handleFirestoreError(err, OperationType.DELETE, `children/${childId}`);
-    } finally {
-      setIsSyncing(false);
-    }
+      },
+      childId !== 'preview-child' && childrenList.length > 1
+    );
   };
 
-  const handleUpdateChildCurriculum = async (
-    childId: string,
-    patch: ChildCurriculumPatch
-  ) => {
-    const currentUser = await ensureSignedIn();
-    if (!currentUser || childId === 'preview-child') return;
-    setIsSyncing(true);
-    try {
-      await updateDoc(doc(db, 'children', childId), {
-        subject: patch.subject,
-        grade: patch.grade,
-        settings: patch.settings,
-        moduleSettings: patch.moduleSettings,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : String(err));
-      handleFirestoreError(err, OperationType.UPDATE, `children/${childId}`);
-    } finally {
-      setIsSyncing(false);
-    }
+  const handleUpdateChildCurriculum = async (childId: string, patch: ChildCurriculumPatch) => {
+    await runSignedInWrite(
+      OperationType.UPDATE,
+      `children/${childId}`,
+      () => updateDoc(doc(db, 'children', childId), { ...patch, updatedAt: serverTimestamp() }),
+      childId !== 'preview-child'
+    );
   };
 
   const handleClearHistory = async (targetChildId: string | 'all') => {
-    const currentUser = await ensureSignedIn();
-    if (!currentUser) return;
-    setIsSyncing(true);
-    try {
-      const matchingAttempts =
-        targetChildId === 'all'
-          ? attempts
-          : attempts.filter((a) => a.childId === targetChildId);
-
-      for (let i = 0; i < matchingAttempts.length; i += 400) {
-        const batch = writeBatch(db);
-        for (const a of matchingAttempts.slice(i, i + 400)) {
-          batch.delete(doc(db, 'attempts', a.id));
-        }
-        await batch.commit();
-      }
-
-      const targetChildren =
-        targetChildId === 'all'
-          ? childrenList
-          : childrenList.filter((c) => c.id === targetChildId);
+    await runSignedInWrite(OperationType.DELETE, 'attempts', async () => {
+      const matchingAttempts = targetChildId === 'all' ? attempts : attempts.filter((a) => a.childId === targetChildId);
+      await deleteDocsInBatches(matchingAttempts.map((a) => doc(db, 'attempts', a.id)));
+      const targetChildren = targetChildId === 'all' ? childrenList : childrenList.filter((c) => c.id === targetChildId);
       for (const c of targetChildren) {
-        await updateDoc(doc(db, 'children', c.id), {
-          stars: 0,
-          streak: 0,
-          bestStreak: 0,
-          updatedAt: serverTimestamp(),
-        });
+        await updateDoc(doc(db, 'children', c.id), { stars: 0, streak: 0, bestStreak: 0, updatedAt: serverTimestamp() });
       }
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : String(err));
-      handleFirestoreError(err, OperationType.DELETE, 'attempts');
-    } finally {
-      setIsSyncing(false);
-    }
+    });
   };
 
   const maxDigits = problem.maxDigits ?? 4;
@@ -729,11 +543,8 @@ export function App() {
   const handleDigit = useCallback(
     (digit: string) => {
       if (feedback?.type === 'success') return;
-      if (problem.inputType === 'quotientRemainder' && activeSlot === 'secondary') {
-        setSecondaryInput((prev) => (prev.length < maxDigits ? prev + digit : prev));
-        return;
-      }
-      setUserInput((prev) => (prev.length < maxDigits ? prev + digit : prev));
+      const setter = problem.inputType === 'quotientRemainder' && activeSlot === 'secondary' ? setSecondaryInput : setUserInput;
+      setter((prev) => (prev.length < maxDigits ? prev + digit : prev));
     },
     [activeSlot, feedback?.type, maxDigits, problem.inputType]
   );
@@ -741,9 +552,8 @@ export function App() {
   const handleBackspace = useCallback(() => {
     if (feedback?.type === 'success') return;
     if (problem.inputType === 'quotientRemainder' && activeSlot === 'secondary') {
-      if (secondaryInput.length > 0) {
-        setSecondaryInput((prev) => prev.slice(0, -1));
-      } else {
+      if (secondaryInput.length > 0) setSecondaryInput((prev) => prev.slice(0, -1));
+      else {
         setActiveSlot('primary');
         setUserInput((prev) => prev.slice(0, -1));
       }
@@ -751,13 +561,6 @@ export function App() {
     }
     setUserInput((prev) => prev.slice(0, -1));
   }, [activeSlot, feedback?.type, problem.inputType, secondaryInput.length]);
-
-  const handleToggleHint = () => {
-    setShowHint((prev) => {
-      if (!prev) setHintUsed(true);
-      return !prev;
-    });
-  };
 
   const commitSolvedAttempt = useCallback(
     async (
@@ -778,41 +581,24 @@ export function App() {
           try {
             await runTransaction(db, async (tx) => {
               const attemptRef = doc(db, 'attempts', payload.attemptId);
-              const existingAttempt = await tx.get(attemptRef);
-              if (existingAttempt.exists()) {
-                return;
-              }
-
+              if ((await tx.get(attemptRef)).exists()) return;
               const childRef = doc(db, 'children', targetChildId);
               const childSnap = await tx.get(childRef);
-              if (!childSnap.exists()) {
-                throw new Error('Child profile no longer exists.');
-              }
+              if (!childSnap.exists()) throw new Error('Child profile no longer exists.');
               const data = childSnap.data();
-              const currentStars = Number(data.stars ?? 0);
               const currentStreak = Number(data.streak ?? 0);
-              const currentBestStreak = Number(data.bestStreak ?? 0);
-              const childName = String(data.name ?? 'Kind 1');
-
-              const nextStars = currentStars + 1;
-              const nextStreak = options?.preserveStreak
-                ? currentStreak
-                : payload.firstTry
-                  ? currentStreak + 1
-                  : 0;
-              const nextBestStreak = Math.max(currentBestStreak, nextStreak);
+              const nextStreak = options?.preserveStreak ? currentStreak : payload.firstTry ? currentStreak + 1 : 0;
 
               tx.update(childRef, {
-                stars: nextStars,
+                stars: Number(data.stars ?? 0) + 1,
                 streak: nextStreak,
-                bestStreak: nextBestStreak,
+                bestStreak: Math.max(Number(data.bestStreak ?? 0), nextStreak),
                 updatedAt: serverTimestamp(),
               });
-
               tx.set(attemptRef, {
                 ownerId: uid,
                 childId: targetChildId,
-                childName,
+                childName: String(data.name ?? 'Kind 1'),
                 subject: payload.problem.subject,
                 grade: payload.problem.grade,
                 category: payload.problem.category,
@@ -837,17 +623,12 @@ export function App() {
             }
           } catch (err) {
             if (lastUidRef.current === uid) {
-              setFailedSaves((prev) => ({
-                ...prev,
-                [payload.attemptId]: { uid, targetChildId, payload },
-              }));
+              setFailedSaves((prev) => ({ ...prev, [payload.attemptId]: { uid, targetChildId, payload } }));
               setErrorBanner(err instanceof Error ? err.message : String(err));
             }
           } finally {
             activeSavesCountRef.current = Math.max(0, activeSavesCountRef.current - 1);
-            if (activeSavesCountRef.current === 0) {
-              setIsSyncing(false);
-            }
+            if (activeSavesCountRef.current === 0) setIsSyncing(false);
             setSubmitting(false);
           }
         });
@@ -858,42 +639,27 @@ export function App() {
     []
   );
 
-  // Resume saving a guest's completed problem once auth, family preferences, and child profile resolve
+  // Resume saving a guest's completed problem once auth, family prefs, and child profile resolve
   useEffect(() => {
-    if (!user || !familyLoaded || childrenList.length === 0 || !pendingSaveRef.current)
-      return;
+    if (!user || !familyLoaded || childrenList.length === 0 || !pendingSaveRef.current) return;
     const pending = pendingSaveRef.current;
     pendingSaveRef.current = null;
-    const targetChild =
-      childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
-    if (targetChild) {
-      void commitSolvedAttempt(user.uid, targetChild.id, pending);
-    }
+    const targetChild = childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
+    if (targetChild) void commitSolvedAttempt(user.uid, targetChild.id, pending);
   }, [user, familyLoaded, childrenList, selectedChildId, commitSolvedAttempt]);
 
   const handleSubmitAnswer = useCallback(
     async (overrideValue?: string) => {
       if (submitting || feedback?.type === 'success') return;
       const primary = (overrideValue ?? userInput).trim();
-      if (!primary) return;
-      if (
-        problem.inputType === 'quotientRemainder' &&
-        secondaryInput.trim().length === 0
-      ) {
-        return;
-      }
+      if (!primary || (problem.inputType === 'quotientRemainder' && !secondaryInput.trim())) return;
       if (overrideValue) setUserInput(overrideValue);
 
       const nextAttempts = attemptsCount + 1;
       setAttemptsCount(nextAttempts);
 
-      const isCorrect = checkProblemAnswer(problem, primary, secondaryInput);
-
-      if (!isCorrect) {
-        setFeedback({
-          type: 'retry',
-          message: activeModule.retryHintMessage[lang],
-        });
+      if (!checkProblemAnswer(problem, primary, secondaryInput)) {
+        setFeedback({ type: 'retry', message: activeModule.retryHintMessage[lang] });
         if (problem.inputType !== 'choice') {
           setUserInput('');
           setSecondaryInput('');
@@ -902,10 +668,7 @@ export function App() {
         setShowHint(true);
         setHintUsed(true);
         if (auth.currentUser && selectedChild.id !== 'preview-child') {
-          void updateDoc(doc(db, 'children', selectedChild.id), {
-            streak: 0,
-            updatedAt: serverTimestamp(),
-          });
+          void updateDoc(doc(db, 'children', selectedChild.id), { streak: 0, updatedAt: serverTimestamp() });
         }
         return;
       }
@@ -913,81 +676,47 @@ export function App() {
       const firstTry = nextAttempts === 1;
       const avatarLine = t.avatarPraise[selectedChild.avatar];
       const praisePool = avatarLine ? [avatarLine, ...t.greatJob] : t.greatJob;
-      const praise = praisePool[Math.floor(Math.random() * praisePool.length)];
       setFeedback({
         type: 'success',
-        message: praise,
+        message: praisePool[Math.floor(Math.random() * praisePool.length)],
         bonus: firstTry ? t.firstTryBonus : t.secondTryStar,
       });
-
-      const durationSec = Math.max(
-        0.1,
-        Math.min(3600, Math.round(((Date.now() - startTimeRef.current) / 1000) * 10) / 10)
-      );
-      const expectedAnswerText =
-        problem.expectedAnswerDisplay?.[lang] ?? problem.correctAnswer;
 
       const payload: PendingAttemptPayload = {
         attemptId: doc(collection(db, 'attempts')).id,
         problem,
-        expectedAnswerText,
+        expectedAnswerText: problem.expectedAnswerDisplay?.[lang] ?? problem.correctAnswer,
         firstTry,
         attemptsCount: nextAttempts,
-        durationSec,
+        durationSec: Math.max(0.1, Math.min(3600, Math.round(((Date.now() - startTimeRef.current) / 1000) * 10) / 10)),
         hintUsed,
       };
 
-      // Prompt Google Sign-In on first save if not signed in
       if (!auth.currentUser) {
         pendingSaveRef.current = payload;
-        const signedInUser = await ensureSignedIn();
-        if (!signedInUser) {
-          pendingSaveRef.current = null;
-        }
+        if (!(await ensureSignedIn())) pendingSaveRef.current = null;
         return;
       }
-
-      const targetChild =
-        childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
+      const targetChild = childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
       if (!targetChild) {
         pendingSaveRef.current = payload;
         return;
       }
-
       await commitSolvedAttempt(auth.currentUser.uid, targetChild.id, payload);
     },
-    [
-      activeModule.retryHintMessage,
-      attemptsCount,
-      childrenList,
-      commitSolvedAttempt,
-      ensureSignedIn,
-      feedback?.type,
-      hintUsed,
-      lang,
-      problem,
-      secondaryInput,
-      selectedChild.avatar,
-      selectedChild.id,
-      selectedChildId,
-      submitting,
-      t,
-      userInput,
-    ]
+    [activeModule.retryHintMessage, attemptsCount, childrenList, commitSolvedAttempt, ensureSignedIn, feedback?.type, hintUsed, lang, problem, secondaryInput, selectedChild.avatar, selectedChild.id, selectedChildId, submitting, t, userInput]
   );
 
   const handleToggleMode = async () => {
     if (mode === 'practice') {
-      const currentUser = await ensureSignedIn();
-      if (!currentUser) return;
-      setMode('parent');
+      if (await ensureSignedIn()) setMode('parent');
     } else {
       setMode('practice');
-      if (document.activeElement instanceof HTMLElement) {
-        document.activeElement.blur();
-      }
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     }
   };
+
+  const failedList = Object.values(failedSaves);
 
   return (
     <div className="flex min-h-[100dvh] flex-col">
@@ -1003,11 +732,13 @@ export function App() {
         onToggleMode={() => void handleToggleMode()}
         onSelectChild={(id) => void handleSelectChild(id)}
         onAddChild={handleAddChild}
-        onSignIn={handleSignInClick}
-        onSignOut={() => void handleSignOutClick()}
+        onSignIn={() => void ensureSignedIn()}
+        onSignOut={() => {
+          setErrorBanner(null);
+          void signOutUser().then(() => setMode('practice'));
+        }}
       />
 
-      {/* Sign-in prompt banner for guest preview mode */}
       {authReady && !user && (
         <div className="mx-auto mt-3 w-full max-w-3xl px-3 sm:px-4">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-sky-50/95 px-3.5 py-2.5 text-xs text-sky-950 shadow-xs sm:text-sm">
@@ -1015,7 +746,7 @@ export function App() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handleSignInClick}
+                onClick={() => void ensureSignedIn()}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-sky-700 active:scale-95"
               >
                 <LogIn className="h-3.5 w-3.5" />
@@ -1037,23 +768,17 @@ export function App() {
         </div>
       )}
 
-      {/* Persistent retry banner for unsaved results */}
-      {Object.keys(failedSaves).length > 0 && (
+      {failedList.length > 0 && (
         <div className="mx-auto mt-3 w-full max-w-3xl px-3 sm:px-4">
-          <div
-            role="status"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950"
-          >
-            <span>{t.unsavedResults(Object.keys(failedSaves).length)}</span>
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950">
+            <span>{t.unsavedResults(failedList.length)}</span>
             <button
               type="button"
-              onClick={() => {
-                for (const item of Object.values(failedSaves)) {
-                  void commitSolvedAttempt(item.uid, item.targetChildId, item.payload, {
-                    preserveStreak: true,
-                  });
-                }
-              }}
+              onClick={() =>
+                failedList.forEach((item) =>
+                  void commitSolvedAttempt(item.uid, item.targetChildId, item.payload, { preserveStreak: true })
+                )
+              }
               className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
             >
               <RotateCw className="h-3 w-3" />
@@ -1063,19 +788,11 @@ export function App() {
         </div>
       )}
 
-      {/* Dismissible error banner */}
       {errorBanner && (
         <div className="mx-auto mt-3 w-full max-w-3xl px-3 sm:px-4">
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-900"
-          >
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-900">
             <span className="min-w-0 flex-1 break-words">{errorBanner}</span>
-            <button
-              type="button"
-              onClick={() => setErrorBanner(null)}
-              className="rounded-lg bg-rose-200 px-2 py-1 text-[11px] font-bold text-rose-900"
-            >
+            <button type="button" onClick={() => setErrorBanner(null)} className="rounded-lg bg-rose-200 px-2 py-1 text-[11px] font-bold text-rose-900">
               OK
             </button>
           </div>
@@ -1099,7 +816,12 @@ export function App() {
             onBackspace={handleBackspace}
             onSelectSlot={setActiveSlot}
             onSubmitAnswer={(v) => void handleSubmitAnswer(v)}
-            onToggleHint={handleToggleHint}
+            onToggleHint={() =>
+              setShowHint((prev) => {
+                if (!prev) setHintUsed(true);
+                return !prev;
+              })
+            }
             onNextProblem={() => startNewProblem(selectedChild, problem.questionText)}
           />
         ) : (
