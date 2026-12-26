@@ -159,13 +159,16 @@ export function App() {
     const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
       cleanupListeners();
       const nextUid = nextUser?.uid ?? null;
-      if (lastUidRef.current !== nextUid) {
+      const prevUid = lastUidRef.current;
+      if (prevUid !== nextUid) {
         lastUidRef.current = nextUid;
         setChildrenList([]);
         setAttempts([]);
         setSelectedChildId('');
         setFailedSaves({});
-        pendingSaveRef.current = null;
+        if (prevUid !== null || nextUid === null) {
+          pendingSaveRef.current = null;
+        }
         seededUidRef.current = null;
         saveQueueRef.current = {};
       }
@@ -599,7 +602,8 @@ export function App() {
     async (
       uid: string,
       targetChildId: string,
-      payload: PendingAttemptPayload
+      payload: PendingAttemptPayload,
+      options?: { preserveStreak?: boolean }
     ) => {
       activeSavesCountRef.current += 1;
       setSubmitting(true);
@@ -630,7 +634,11 @@ export function App() {
               const childName = String(data.name ?? 'Kind 1');
 
               const nextStars = currentStars + 1;
-              const nextStreak = payload.firstTry ? currentStreak + 1 : 0;
+              const nextStreak = options?.preserveStreak
+                ? currentStreak
+                : payload.firstTry
+                  ? currentStreak + 1
+                  : 0;
               const nextBestStreak = Math.max(currentBestStreak, nextStreak);
 
               tx.update(childRef, {
@@ -854,7 +862,9 @@ export function App() {
               type="button"
               onClick={() => {
                 for (const item of Object.values(failedSaves)) {
-                  void commitSolvedAttempt(item.uid, item.targetChildId, item.payload);
+                  void commitSolvedAttempt(item.uid, item.targetChildId, item.payload, {
+                    preserveStreak: true,
+                  });
                 }
               }}
               className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
