@@ -64,6 +64,7 @@ export function ParentPanel({
   const [confirmDeleteChildId, setConfirmDeleteChildId] = useState<string | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
   const [copiedTsv, setCopiedTsv] = useState(false);
+  const [addingChild, setAddingChild] = useState(false);
 
   const filteredAttempts = useMemo(() => {
     if (filterChildId === 'all') return attempts;
@@ -141,9 +142,14 @@ export function ParentPanel({
   const handleAddChildSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = newName.trim().slice(0, 40);
-    if (!cleaned) return;
-    await onAddChild(cleaned, newAvatar);
-    setNewName('');
+    if (!cleaned || addingChild) return;
+    setAddingChild(true);
+    try {
+      await onAddChild(cleaned, newAvatar);
+      setNewName('');
+    } finally {
+      setAddingChild(false);
+    }
   };
 
   const handleSaveEdit = async (childId: string) => {
@@ -151,6 +157,11 @@ export function ParentPanel({
     if (!cleaned) return;
     await onRenameChild(childId, cleaned, editAvatar);
     setEditingChildId(null);
+  };
+
+  const sanitizeExportCell = (raw: string) => {
+    const normalized = raw.replace(/[\t\r\n]+/g, ' ');
+    return /^[=+\-@]/.test(normalized) ? `'${normalized}` : normalized;
   };
 
   const buildRows = () => {
@@ -166,20 +177,22 @@ export function ParentPanel({
       'DurationSec',
       'HintUsed',
     ];
-    const rows = filteredAttempts.map((a) => [
-      a.createdAt && typeof a.createdAt.toDate === 'function'
-        ? a.createdAt.toDate().toISOString()
-        : '',
-      a.childName,
-      a.category,
-      String(a.difficulty),
-      a.question,
-      a.expectedAnswer,
-      String(a.firstTry),
-      String(a.attemptsCount),
-      String(a.durationSec),
-      String(a.hintUsed),
-    ]);
+    const rows = filteredAttempts.map((a) =>
+      [
+        a.createdAt && typeof a.createdAt.toDate === 'function'
+          ? a.createdAt.toDate().toISOString()
+          : '',
+        a.childName,
+        a.category,
+        String(a.difficulty),
+        a.question,
+        a.expectedAnswer,
+        String(a.firstTry),
+        String(a.attemptsCount),
+        String(a.durationSec),
+        String(a.hintUsed),
+      ].map(sanitizeExportCell)
+    );
     return { header, rows };
   };
 
@@ -281,6 +294,7 @@ export function ParentPanel({
                   <button
                     key={level}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => handleSetDifficulty(level)}
                     className={`flex flex-col items-start gap-1 rounded-2xl border-2 p-3 text-left transition ${
                       selected
@@ -334,6 +348,7 @@ export function ParentPanel({
                   <button
                     key={key}
                     type="button"
+                    aria-pressed={enabled}
                     disabled={locked}
                     onClick={() => handleToggleCategory(key)}
                     className={`flex items-start gap-3 rounded-2xl border-2 p-3 text-left transition ${
@@ -498,7 +513,7 @@ export function ParentPanel({
                 />
                 <button
                   type="submit"
-                  disabled={!newName.trim()}
+                  disabled={!newName.trim() || addingChild}
                   className="inline-flex items-center gap-1 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-sky-700 disabled:opacity-45"
                 >
                   <Plus className="h-4 w-4" />

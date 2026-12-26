@@ -6,6 +6,7 @@ import {
   doc,
   onSnapshot,
   query,
+  runTransaction,
   serverTimestamp,
   setDoc,
   updateDoc,
@@ -90,6 +91,19 @@ export function App() {
   const startTimeRef = useRef<number>(Date.now());
   const seededUidRef = useRef<string | null>(null);
   const familyExistsRef = useRef<boolean>(false);
+  const langRef = useRef<Language>(lang);
+  langRef.current = lang;
+
+  const pendingSaveRef = useRef<{
+    problem: Problem;
+    firstTry: boolean;
+    attemptsCount: number;
+    durationSec: number;
+    hintUsed: boolean;
+  } | null>(null);
+
+  const exerciseContextKey = `${selectedChild.id}:${JSON.stringify(selectedChild.settings)}`;
+  const lastExerciseContextRef = useRef<string>(exerciseContextKey);
 
   useEffect(() => {
     document.documentElement.lang = t.htmlLang;
@@ -103,8 +117,17 @@ export function App() {
     setHintUsed(false);
     setAttemptsCount(0);
     setFeedback(null);
+    setSubmitting(false);
     startTimeRef.current = Date.now();
   }, []);
+
+  // Keep the active problem synced with the resolved child ID & settings (ignores stars/streak-only updates)
+  useEffect(() => {
+    if (lastExerciseContextRef.current !== exerciseContextKey) {
+      lastExerciseContextRef.current = exerciseContextKey;
+      startNewProblem(selectedChild.settings);
+    }
+  }, [exerciseContextKey, selectedChild.settings, startNewProblem]);
 
   // Auth listener + gated Firestore realtime listeners
   useEffect(() => {
@@ -203,42 +226,51 @@ export function App() {
 
           setChildrenList(loaded);
 
-          // Seed initial child & family doc once on first-ever sign-in
-          if (loaded.length === 0 && seededUidRef.current !== uid) {
+          // Seed initial child & family doc once on first-ever sign-in (only after server confirmation)
+          if (loaded.length === 0 && !snap.metadata.fromCache && seededUidRef.current !== uid) {
             seededUidRef.current = uid;
             void (async () => {
               try {
-                const ref = await addDoc(collection(db, 'children'), {
-                  ownerId: uid,
-                  name: 'Luca',
-                  avatar: '🦊',
-                  stars: 0,
-                  streak: 0,
-                  bestStreak: 0,
-                  settings: {
-                    difficulty: DEFAULT_CHILD_SETTINGS.difficulty,
-                    allowBridging: DEFAULT_CHILD_SETTINGS.allowBridging,
-                    categories: { ...DEFAULT_CHILD_SETTINGS.categories },
-                  },
-                  createdAt: serverTimestamp(),
-                  updatedAt: serverTimestamp(),
+                const defaultChildId = `default-${uid}`;
+                await runTransaction(db, async (tx) => {
+                  const famRef = doc(db, 'families', uid);
+                  const famSnap = await tx.get(famRef);
+                  const childRef = doc(db, 'children', defaultChildId);
+                  const childSnap = await tx.get(childRef);
+                  if (!childSnap.exists()) {
+                    tx.set(childRef, {
+                      ownerId: uid,
+                      name: 'Luca',
+                      avatar: '🦊',
+                      stars: 0,
+                      streak: 0,
+                      bestStreak: 0,
+                      settings: {
+                        difficulty: DEFAULT_CHILD_SETTINGS.difficulty,
+                        allowBridging: DEFAULT_CHILD_SETTINGS.allowBridging,
+                        categories: { ...DEFAULT_CHILD_SETTINGS.categories },
+                      },
+                      createdAt: serverTimestamp(),
+                      updatedAt: serverTimestamp(),
+                    });
+                  }
+                  if (!famSnap.exists()) {
+                    tx.set(famRef, {
+                      uid,
+                      lang: langRef.current,
+                      selectedChildId: defaultChildId,
+                      createdAt: serverTimestamp(),
+                      updatedAt: serverTimestamp(),
+                    });
+                  } else if (!famSnap.data().selectedChildId) {
+                    tx.update(famRef, {
+                      selectedChildId: defaultChildId,
+                      updatedAt: serverTimestamp(),
+                    });
+                  }
                 });
-                if (familyExistsRef.current) {
-                  await updateDoc(doc(db, 'families', uid), {
-                    selectedChildId: ref.id,
-                    updatedAt: serverTimestamp(),
-                  });
-                } else {
-                  await setDoc(doc(db, 'families', uid), {
-                    uid,
-                    lang,
-                    selectedChildId: ref.id,
-                    createdAt: serverTimestamp(),
-                    updatedAt: serverTimestamp(),
-                  });
-                  familyExistsRef.current = true;
-                }
-                setSelectedChildId(ref.id);
+                familyExistsRef.current = true;
+                setSelectedChildId(defaultChildId);
               } catch (err) {
                 setErrorBanner(err instanceof Error ? err.message : String(err));
               }
@@ -432,13 +464,23 @@ export function App() {
     if (!currentUser || childId === 'preview-child' || childrenList.length <= 1) return;
     setIsSyncing(true);
     try {
-      const batch = writeBatch(db);
       const related = attempts.filter((a) => a.childId === childId);
-      for (const a of related.slice(0, 400)) {
-        batch.delete(doc(db, 'attempts', a.id));
+      if (related.length === 0) {
+        const batch = writeBatch(db);
+        batch.delete(doc(db, 'children', childId));
+        await batch.commit();
+      } else {
+        for (let i = 0; i < related.length; i += 400) {
+          const batch = writeBatch(db);
+          for (const a of related.slice(i, i + 400)) {
+            batch.delete(doc(db, 'attempts', a.id));
+          }
+          if (i + 400 >= related.length) {
+            batch.delete(doc(db, 'children', childId));
+          }
+          await batch.commit();
+        }
       }
-      batch.delete(doc(db, 'children', childId));
-      await batch.commit();
       if (selectedChildId === childId) {
         const remaining = childrenList.find((c) => c.id !== childId);
         if (remaining) {
@@ -533,6 +575,83 @@ export function App() {
     });
   };
 
+  const commitSolvedAttempt = useCallback(
+    async (
+      uid: string,
+      targetChildId: string,
+      payload: {
+        problem: Problem;
+        firstTry: boolean;
+        attemptsCount: number;
+        durationSec: number;
+        hintUsed: boolean;
+      }
+    ) => {
+      setSubmitting(true);
+      setIsSyncing(true);
+      try {
+        await runTransaction(db, async (tx) => {
+          const childRef = doc(db, 'children', targetChildId);
+          const childSnap = await tx.get(childRef);
+          if (!childSnap.exists()) {
+            throw new Error('Child profile no longer exists.');
+          }
+          const data = childSnap.data();
+          const currentStars = Number(data.stars ?? 0);
+          const currentStreak = Number(data.streak ?? 0);
+          const currentBestStreak = Number(data.bestStreak ?? 0);
+          const childName = String(data.name ?? 'Luca');
+
+          const nextStars = currentStars + 1;
+          const nextStreak = payload.firstTry ? currentStreak + 1 : 0;
+          const nextBestStreak = Math.max(currentBestStreak, nextStreak);
+
+          tx.update(childRef, {
+            stars: nextStars,
+            streak: nextStreak,
+            bestStreak: nextBestStreak,
+            updatedAt: serverTimestamp(),
+          });
+
+          const attemptRef = doc(collection(db, 'attempts'));
+          tx.set(attemptRef, {
+            ownerId: uid,
+            childId: targetChildId,
+            childName,
+            category: payload.problem.category,
+            difficulty: payload.problem.difficulty,
+            question: payload.problem.questionText,
+            expectedAnswer: payload.problem.correctAnswer,
+            firstTry: payload.firstTry,
+            attemptsCount: Math.min(100, payload.attemptsCount),
+            durationSec: payload.durationSec,
+            hintUsed: payload.hintUsed,
+            createdAt: serverTimestamp(),
+          });
+        });
+      } catch (err) {
+        setErrorBanner(err instanceof Error ? err.message : String(err));
+        handleFirestoreError(err, OperationType.CREATE, 'attempts');
+      } finally {
+        setSubmitting(false);
+        setIsSyncing(false);
+      }
+    },
+    []
+  );
+
+  // Resume saving a guest's completed problem once auth & child profile resolve
+  useEffect(() => {
+    if (!user || childrenList.length === 0 || !pendingSaveRef.current) return;
+    const pending = pendingSaveRef.current;
+    pendingSaveRef.current = null;
+    const targetChild =
+      childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
+    if (targetChild) {
+      void commitSolvedAttempt(user.uid, targetChild.id, pending);
+    }
+  }, [user, childrenList, selectedChildId, commitSolvedAttempt]);
+
   const handleSubmitAnswer = useCallback(
     async (overrideValue?: string) => {
       if (submitting || feedback?.type === 'success') return;
@@ -570,57 +689,41 @@ export function App() {
         bonus: firstTry ? t.firstTryBonus : t.secondTryStar,
       });
 
+      const durationSec = Math.max(
+        0.1,
+        Math.min(3600, Math.round(((Date.now() - startTimeRef.current) / 1000) * 10) / 10)
+      );
+      const payload = {
+        problem,
+        firstTry,
+        attemptsCount: nextAttempts,
+        durationSec,
+        hintUsed,
+      };
+
       // Prompt Google Sign-In on first save if not signed in
-      const currentUser = await ensureSignedIn();
-      if (!currentUser) return;
+      if (!auth.currentUser) {
+        pendingSaveRef.current = payload;
+        const signedInUser = await ensureSignedIn();
+        if (!signedInUser) {
+          pendingSaveRef.current = null;
+        }
+        return;
+      }
 
       const targetChild =
         childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
-      if (!targetChild) return;
-
-      setSubmitting(true);
-      setIsSyncing(true);
-      try {
-        const durationSec = Math.max(
-          0.1,
-          Math.min(3600, Math.round(((Date.now() - startTimeRef.current) / 1000) * 10) / 10)
-        );
-        const nextStars = targetChild.stars + 1;
-        const nextStreak = firstTry ? targetChild.streak + 1 : 1;
-        const nextBestStreak = Math.max(targetChild.bestStreak, nextStreak);
-
-        await updateDoc(doc(db, 'children', targetChild.id), {
-          stars: nextStars,
-          streak: nextStreak,
-          bestStreak: nextBestStreak,
-          updatedAt: serverTimestamp(),
-        });
-
-        await addDoc(collection(db, 'attempts'), {
-          ownerId: currentUser.uid,
-          childId: targetChild.id,
-          childName: targetChild.name,
-          category: problem.category,
-          difficulty: problem.difficulty,
-          question: problem.questionText,
-          expectedAnswer: problem.correctAnswer,
-          firstTry,
-          attemptsCount: Math.min(100, nextAttempts),
-          durationSec,
-          hintUsed,
-          createdAt: serverTimestamp(),
-        });
-      } catch (err) {
-        setErrorBanner(err instanceof Error ? err.message : String(err));
-        handleFirestoreError(err, OperationType.CREATE, 'attempts');
-      } finally {
-        setSubmitting(false);
-        setIsSyncing(false);
+      if (!targetChild) {
+        pendingSaveRef.current = payload;
+        return;
       }
+
+      await commitSolvedAttempt(auth.currentUser.uid, targetChild.id, payload);
     },
     [
       attemptsCount,
       childrenList,
+      commitSolvedAttempt,
       ensureSignedIn,
       feedback?.type,
       hintUsed,

@@ -232,6 +232,7 @@ function generateOnce(settings: ChildSettings): Problem {
       displayEquation: `½ von ${full} = ?`,
       questionText: `Halbieren: ${full}`,
       correctAnswer: String(half),
+      halfOfValue: full,
       visual: {
         type: 'halfRows',
         full,
@@ -255,7 +256,7 @@ function generateOnce(settings: ChildSettings): Problem {
       leftLabel = `${a} + ${b}`;
       const offsets = [-2, -1, 0, 1, 2];
       const offset = offsets[randInt(0, offsets.length - 1)];
-      rightVal = Math.max(1, leftVal + offset);
+      rightVal = Math.min(20, Math.max(1, leftVal + offset));
       rightLabel = String(rightVal);
     } else {
       leftVal = randInt(1, maxN);

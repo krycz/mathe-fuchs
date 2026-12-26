@@ -47,7 +47,10 @@ export function PracticeView({
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (target && ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName)) {
+      if (
+        target &&
+        target.closest('button, a, input, textarea, select, [role="button"]')
+      ) {
         return;
       }
       if (isSuccess) {
@@ -127,11 +130,19 @@ export function PracticeView({
       );
     }
 
+    const isDirectAnswer = problem.category === 'counting' || problem.category === 'money';
+    const leftExpression =
+      problem.halfOfValue !== undefined
+        ? `${t.halfOf(problem.halfOfValue)} =`
+        : problem.displayEquation.replace(/\s*=\s*\?$/, ' =');
+
     return (
       <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
-        <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-4 py-2 text-3xl font-black text-slate-900 sm:text-4xl">
-          {problem.displayEquation === '?' ? '?' : problem.displayEquation.replace(/\s*=\s*\?$/, ' =')}
-        </span>
+        {!isDirectAnswer && (
+          <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-4 py-2 text-3xl font-black text-slate-900 sm:text-4xl">
+            {leftExpression}
+          </span>
+        )}
         <span
           className={`inline-flex min-w-[74px] items-center justify-center rounded-2xl border-[3px] px-4 py-2 text-3xl font-black transition-colors sm:min-w-[92px] sm:border-4 sm:text-4xl ${answerBoxClass}`}
         >

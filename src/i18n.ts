@@ -55,6 +55,14 @@ export interface TranslationPack {
   twentyFrameLabel: string;
   twentyFrameTapHint: string;
   clearTapDots: string;
+  dotStates: {
+    empty: string;
+    red: string;
+    blue: string;
+    crossed: string;
+    marked: string;
+  };
+  halfOf: (n: number) => string;
   doubleLabel: string;
   halfLabel: string;
   compareLabel: string;
@@ -196,6 +204,14 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     twentyFrameLabel: 'Zwanzigerfeld (2 × 10)',
     twentyFrameTapHint: 'Tippe auf freie Kreise als Zählhilfe.',
     clearTapDots: 'Markierungen löschen',
+    dotStates: {
+      empty: 'leer',
+      red: 'rot',
+      blue: 'blau',
+      crossed: 'durchgestrichen',
+      marked: 'markiert',
+    },
+    halfOf: (n) => `½ von ${n}`,
     doubleLabel: 'Verdoppeln (2 Reihen)',
     halfLabel: 'Halbieren (eine Hälfte zählen)',
     compareLabel: 'Vergleich',
@@ -341,6 +357,14 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     twentyFrameLabel: '20-Frame (Zwanzigerfeld)',
     twentyFrameTapHint: 'Tap empty circles as counting helpers.',
     clearTapDots: 'Clear helper dots',
+    dotStates: {
+      empty: 'empty',
+      red: 'red',
+      blue: 'blue',
+      crossed: 'crossed out',
+      marked: 'marked',
+    },
+    halfOf: (n) => `½ of ${n}`,
     doubleLabel: 'Doubling (2 rows)',
     halfLabel: 'Halving (count one half)',
     compareLabel: 'Compare',

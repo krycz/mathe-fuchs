@@ -44,21 +44,21 @@ export function VisualAid({ problemId, visual, showSecondary, t }: VisualAidProp
 
       let dotClass = 'bg-slate-100 border border-slate-200 hover:border-sky-300';
       let content: string | null = null;
-      let ariaState = 'leer';
+      let ariaState = t.dotStates.empty;
 
       if (isPrimary) {
         dotClass = 'bg-rose-500 border-2 border-rose-600 shadow-inner';
-        ariaState = 'rot';
+        ariaState = t.dotStates.red;
       } else if (isSecondary && isSub) {
         dotClass = 'bg-rose-200 border-2 border-rose-400 text-rose-700 font-black';
         content = '✕';
-        ariaState = 'durchgestrichen';
+        ariaState = t.dotStates.crossed;
       } else if (isSecondary) {
         dotClass = 'bg-sky-500 border-2 border-sky-600 shadow-inner';
-        ariaState = 'blau';
+        ariaState = t.dotStates.blue;
       } else if (isHelper) {
         dotClass = 'bg-amber-300 border-2 border-amber-500 shadow-inner';
-        ariaState = 'markiert';
+        ariaState = t.dotStates.marked;
       }
 
       const interactive = !isPrimary && !isSecondary;

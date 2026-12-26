@@ -146,6 +146,7 @@ export interface Problem {
   questionText: string;
   correctAnswer: string;
   unitSuffix?: 'Fr.' | 'Rp.';
+  halfOfValue?: number;
   leftLabel?: string;
   rightLabel?: string;
   visual: VisualAid;
