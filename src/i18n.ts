@@ -335,7 +335,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     clockEndLabel: 'End',
     diceRuleHint: 'Hint: Opposite faces on a standard die always add up to 7!',
     quotientLabel: 'Quotient',
-    remainderLabel: 'Rest',
+    remainderLabel: 'R',
     switchToRemainderBtn: 'Next: Remainder →',
     switchToQuotientBtn: '← Quotient',
     hideHint: 'Hide Hint',

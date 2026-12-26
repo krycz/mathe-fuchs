@@ -372,7 +372,7 @@ function generatePlaceValue(id: string, diff: Difficulty): Problem {
         step: target === 100 ? 10 : 100,
         target: a,
         jumps,
-        alwaysShow: diff === 1,
+        alwaysShow: false,
       },
     };
   }
@@ -531,7 +531,7 @@ function generateAddSub1000(id: string, diff: Difficulty): Problem {
               ? [{ de: `${ones} · 2 = ${ones * 2}`, en: `${ones} · 2 = ${ones * 2}` }]
               : []),
           ],
-          alwaysShow: diff === 1,
+          alwaysShow: false,
         },
       };
     }
@@ -579,7 +579,7 @@ function generateAddSub1000(id: string, diff: Difficulty): Problem {
             ? [{ de: `½ von ${ones} = ${ones / 2}`, en: `½ of ${ones} = ${ones / 2}` }]
             : []),
         ],
-        alwaysShow: diff === 1,
+        alwaysShow: false,
       },
     };
   }
@@ -663,7 +663,7 @@ function generateAddSub1000(id: string, diff: Difficulty): Problem {
         type: 'strategySteps',
         title: { de: 'Rechenweg (H → Z → E)', en: 'Step-by-step (H → T → O)' },
         steps,
-        alwaysShow: diff === 1,
+        alwaysShow: false,
       },
     };
   }
@@ -744,7 +744,7 @@ function generateAddSub1000(id: string, diff: Difficulty): Problem {
       type: 'strategySteps',
       title: { de: 'Rechenweg (H → Z → E)', en: 'Step-by-step (H → T → O)' },
       steps,
-      alwaysShow: diff === 1,
+      alwaysShow: false,
     },
   };
 }
@@ -917,6 +917,10 @@ function generateDivide(
       displayEquation: `${dividend} : ${divisor} = ?`,
       questionText: `${dividend} : ${divisor}`,
       correctAnswer: `${quotient} Rest ${remainder}`,
+      expectedAnswerDisplay: {
+        de: `${quotient} Rest ${remainder}`,
+        en: `${quotient} R ${remainder}`,
+      },
       expectedQuotient: quotient,
       expectedRemainder: remainder,
       visual:
@@ -1253,10 +1257,16 @@ function generateMeasures(id: string, diff: Difficulty): Problem {
         minutes: startM,
         endHours: endH,
         endMinutes: endM,
-        caption: {
-          de: `Tipp: Zuerst bis zur vollen Stunde (${60 - startM} min), dann weiter!`,
-          en: `Hint: First jump to the next full hour (${60 - startM} min), then add the rest!`,
-        },
+        caption:
+          startH === endH
+            ? {
+                de: `Tipp: Gleiche Stunde – rechne ${endM} − ${startM} min!`,
+                en: `Hint: Same hour – calculate ${endM} − ${startM} min!`,
+              }
+            : {
+                de: `Tipp: Zuerst bis zur vollen Stunde (${60 - startM} min), dann weiter!`,
+                en: `Hint: First jump to the next full hour (${60 - startM} min), then add the rest!`,
+              },
         alwaysShow: true,
       },
     };
@@ -1269,6 +1279,7 @@ function generateMeasures(id: string, diff: Difficulty): Problem {
     let rightVal: number;
     let leftLabel: string;
     let rightLabel: string;
+    let unit: string;
     let ruleText: LocalizedString;
 
     if (kind === 'weight') {
@@ -1278,7 +1289,8 @@ function generateMeasures(id: string, diff: Difficulty): Problem {
       leftLabel = `${kg} kg ${g} g`;
       rightVal = pickRandom([kg * 1000 + g, kg * 1000 + g * 10, kg * 1000 + g + 100]);
       if (rightVal > 5000) rightVal = leftVal - 50;
-      rightLabel = `${rightVal} g`;
+      rightLabel = `${formatChNumber(rightVal, 'de')} g`;
+      unit = 'g';
       ruleText = { de: "1 kg = 1'000 g", en: '1 kg = 1,000 g' };
     } else if (kind === 'length') {
       const m = randInt(1, 5);
@@ -1288,6 +1300,7 @@ function generateMeasures(id: string, diff: Difficulty): Problem {
       rightVal = pickRandom([leftVal, m * 100 + cm * 10, leftVal + 15]);
       if (rightVal > 999) rightVal = leftVal - 10;
       rightLabel = `${rightVal} cm`;
+      unit = 'cm';
       ruleText = { de: '1 m = 100 cm', en: '1 m = 100 cm' };
     } else if (kind === 'volume') {
       const l = randInt(1, 4);
@@ -1296,6 +1309,7 @@ function generateMeasures(id: string, diff: Difficulty): Problem {
       leftLabel = `${l} l ${dl} dl`;
       rightVal = leftVal + pickRandom([-2, 0, 2, 5]);
       rightLabel = `${rightVal} dl`;
+      unit = 'dl';
       ruleText = { de: '1 l = 10 dl', en: '1 l = 10 dl' };
     } else {
       const h = randInt(1, 2);
@@ -1304,6 +1318,7 @@ function generateMeasures(id: string, diff: Difficulty): Problem {
       leftLabel = `${h} h ${m} min`;
       rightVal = pickRandom([leftVal, h * 100 + m, leftVal + 10, leftVal - 10]);
       rightLabel = `${rightVal} min`;
+      unit = 'min';
       ruleText = { de: '1 h = 60 min', en: '1 h = 60 min' };
     }
 
@@ -1327,8 +1342,8 @@ function generateMeasures(id: string, diff: Difficulty): Problem {
         steps: [
           ruleText,
           {
-            de: `Links umgerechnet: ${leftVal}`,
-            en: `Left side converted: ${leftVal}`,
+            de: `Links umgerechnet: ${formatChNumber(leftVal, 'de')} ${unit}`,
+            en: `Left side converted: ${formatChNumber(leftVal, 'en')} ${unit}`,
           },
         ],
         alwaysShow: false,
@@ -1475,7 +1490,7 @@ function generateMeasures(id: string, diff: Difficulty): Problem {
       type: 'strategySteps',
       title: { de: 'Merkregel Grössen', en: 'Unit conversion rule' },
       steps: [chosen.rule, chosen.step],
-      alwaysShow: diff === 1,
+      alwaysShow: false,
     },
   };
 }
@@ -1484,6 +1499,7 @@ const SOLID_DEFS: Record<
   SolidKind,
   {
     label: LocalizedString;
+    articleDe: 'ein' | 'eine';
     faces: number;
     edges: number;
     vertices: number;
@@ -1492,62 +1508,68 @@ const SOLID_DEFS: Record<
 > = {
   cube: {
     label: { de: 'Würfel', en: 'Cube' },
+    articleDe: 'ein',
     faces: 6,
     edges: 12,
     vertices: 8,
     desc: {
-      de: '6 gleich grosse quadratische Flächen, 12 Kanten und 8 Ecken',
-      en: '6 equal square faces, 12 edges, and 8 vertices',
+      de: 'Ich habe 6 gleich grosse quadratische Flächen, 12 Kanten und 8 Ecken.',
+      en: 'I have 6 equal square faces, 12 edges, and 8 vertices.',
     },
   },
   cuboid: {
     label: { de: 'Quader', en: 'Cuboid' },
+    articleDe: 'ein',
     faces: 6,
     edges: 12,
     vertices: 8,
     desc: {
-      de: '6 rechteckige Flächen, 12 Kanten und 8 Ecken',
-      en: '6 rectangular faces, 12 edges, and 8 vertices',
+      de: 'Ich habe 6 rechteckige Flächen, 12 Kanten und 8 Ecken.',
+      en: 'I have 6 rectangular faces, 12 edges, and 8 vertices.',
     },
   },
   pyramid: {
     label: { de: 'Pyramide', en: 'Square Pyramid' },
+    articleDe: 'eine',
     faces: 5,
     edges: 8,
     vertices: 5,
     desc: {
-      de: '1 quadratische Grundfläche, 4 Dreiecke, 8 Kanten und 5 Ecken',
-      en: '1 square base, 4 triangles, 8 edges, and 5 vertices',
+      de: 'Ich habe 1 quadratische Grundfläche, 4 Dreiecke, 8 Kanten und 5 Ecken.',
+      en: 'I have 1 square base, 4 triangles, 8 edges, and 5 vertices.',
     },
   },
   cylinder: {
     label: { de: 'Zylinder', en: 'Cylinder' },
+    articleDe: 'ein',
     faces: 3,
     edges: 2,
     vertices: 0,
     desc: {
-      de: '2 runde Kreisflächen, 1 gekrümmte Mantelfläche und 0 Ecken',
-      en: '2 flat circular faces, 1 curved surface, and 0 vertices',
+      de: 'Ich habe 2 runde Kreisflächen, 1 gekrümmte Mantelfläche und 0 Ecken.',
+      en: 'I have 2 flat circular faces, 1 curved surface, and 0 vertices.',
     },
   },
   cone: {
     label: { de: 'Kegel', en: 'Cone' },
+    articleDe: 'ein',
     faces: 2,
     edges: 1,
     vertices: 1,
     desc: {
-      de: '1 Kreisfläche unten und 1 Spitze oben',
-      en: '1 flat circular base and 1 apex at the top',
+      de: 'Ich habe 1 Kreisfläche unten und 1 Spitze oben.',
+      en: 'I have 1 flat circular base and 1 apex at the top.',
     },
   },
   sphere: {
     label: { de: 'Kugel', en: 'Sphere' },
+    articleDe: 'eine',
     faces: 1,
     edges: 0,
     vertices: 0,
     desc: {
-      de: 'ganz rund, 0 Ecken und 0 Kanten',
-      en: 'completely round, 0 vertices, and 0 edges',
+      de: 'Ich bin ganz rund und habe 0 Ecken und 0 Kanten.',
+      en: 'I am completely round with 0 vertices and 0 edges.',
     },
   },
 };
@@ -1619,7 +1641,7 @@ function generateGeometry(id: string, diff: Difficulty): Problem {
         inputType: 'number',
         maxDigits: 2,
         prompt: {
-          de: `Wie viele ${propLabel[prop].de} hat ein ${SOLID_DEFS[target].label.de}?`,
+          de: `Wie viele ${propLabel[prop].de} hat ${SOLID_DEFS[target].articleDe} ${SOLID_DEFS[target].label.de}?`,
           en: `How many ${propLabel[prop].en} does a ${SOLID_DEFS[target].label.en.toLowerCase()} have?`,
         },
         questionText: `${SOLID_DEFS[target].label.de}: ${propLabel[prop].de}`,
@@ -1645,8 +1667,8 @@ function generateGeometry(id: string, diff: Difficulty): Problem {
         en: '3D Solid Riddle: Which solid is described?',
       },
       storyText: {
-        de: `«Ich habe ${SOLID_DEFS[target].desc.de}.»`,
-        en: `"I have ${SOLID_DEFS[target].desc.en}."`,
+        de: `«${SOLID_DEFS[target].desc.de}»`,
+        en: `"${SOLID_DEFS[target].desc.en}"`,
       },
       questionText: `Körper-Rätsel: ${SOLID_DEFS[target].label.de}`,
       correctAnswer: target,
@@ -1736,8 +1758,8 @@ function generateGeometry(id: string, diff: Difficulty): Problem {
       inputType: 'number',
       maxDigits: 2,
       prompt: {
-        de: 'Kopfgeometrie: Wie viele Augen liegen UNTEN und HINTEN zusammen?',
-        en: 'Dice geometry: What is the sum of the BOTTOM and BACK faces together?',
+        de: `Kopfgeometrie am Spielwürfel: Oben liegt die ${top}, vorne die ${front}. Wie viele Augen liegen UNTEN und HINTEN zusammen?`,
+        en: `Dice geometry: ${top} is on top and ${front} is in front. What is the sum of the BOTTOM and BACK faces together?`,
       },
       questionText: `Spielwürfel (oben ${top}, vorne ${front}): unten + hinten`,
       correctAnswer: String(sumHidden),
@@ -1936,8 +1958,11 @@ function generateWordData(id: string, diff: Difficulty): Problem {
       randInt(1, 5) * (stepY / (diff === 1 ? 1 : 2)),
       randInt(2, 6) * (stepY / (diff === 1 ? 1 : 2)),
     ];
-    // Ensure distinct first two for clean comparisons
-    if (vals[0] === vals[1]) vals[1] = Math.min(maxY, vals[1] + stepY);
+    // Ensure distinct values for Level 2 comparison (bars[0] vs bars[2])
+    const barStep = stepY / (diff === 1 ? 1 : 2);
+    if (vals[0] === vals[2]) {
+      vals[2] = vals[2] + barStep <= maxY ? vals[2] + barStep : vals[2] - barStep;
+    }
 
     const bars = [
       { label: { de: 'Äpfel', en: 'Apples' }, value: vals[0], color: '#ef4444' },
@@ -2057,7 +2082,7 @@ function generateWordData(id: string, diff: Difficulty): Problem {
   }
 
   if (diff === 2) {
-    const pagesTotal = randInt(12, 28) * 10;
+    const pagesTotal = randInt(15, 28) * 10;
     const read1 = randInt(3, 6) * 10;
     const read2 = randInt(25, 65);
     const ans = pagesTotal - read1 - read2;

@@ -253,6 +253,7 @@ export function Header({
                       key={mod.id}
                       type="button"
                       onClick={() => setNewGrade(mod.grade)}
+                      aria-pressed={selected}
                       className={`rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition ${
                         selected
                           ? 'border-orange-500 bg-orange-500 text-white'

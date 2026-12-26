@@ -184,10 +184,15 @@ export function ParentPanel({
     commitPatch({ g3: { ...g3Config, timesTables: [...rows] } });
   };
 
+  const effectiveFilterChildId =
+    filterChildId === 'all' || childrenList.some((c) => c.id === filterChildId)
+      ? filterChildId
+      : 'all';
+
   const filteredAttempts = useMemo(() => {
-    if (filterChildId === 'all') return attempts;
-    return attempts.filter((a) => a.childId === filterChildId);
-  }, [attempts, filterChildId]);
+    if (effectiveFilterChildId === 'all') return attempts;
+    return attempts.filter((a) => a.childId === effectiveFilterChildId);
+  }, [attempts, effectiveFilterChildId]);
 
   const relevantTopicsForAnalytics = useMemo((): TopicKey[] => {
     const ordered: TopicKey[] = [];
@@ -199,8 +204,8 @@ export function ParentPanel({
       }
     };
 
-    if (filterChildId !== 'all') {
-      const child = childrenList.find((c) => c.id === filterChildId);
+    if (effectiveFilterChildId !== 'all') {
+      const child = childrenList.find((c) => c.id === effectiveFilterChildId);
       if (child) {
         const mod = getChildModule(child);
         const cfg = mod.resolveConfig(child) as { enabledTopics: TopicKey[] };
@@ -220,7 +225,7 @@ export function ParentPanel({
       for (const a of filteredAttempts) add(a.category);
     }
     return ordered;
-  }, [childrenList, filterChildId, filteredAttempts]);
+  }, [childrenList, effectiveFilterChildId, filteredAttempts]);
 
   const stats = useMemo(() => {
     const total = filteredAttempts.length;
@@ -235,9 +240,9 @@ export function ParentPanel({
         : 0;
 
     const targetChildren =
-      filterChildId === 'all'
+      effectiveFilterChildId === 'all'
         ? childrenList
-        : childrenList.filter((c) => c.id === filterChildId);
+        : childrenList.filter((c) => c.id === effectiveFilterChildId);
     const totalStars = targetChildren.reduce((s, c) => s + c.stars, 0);
     const bestStreak = targetChildren.reduce((s, c) => Math.max(s, c.bestStreak), 0);
 
@@ -284,7 +289,7 @@ export function ParentPanel({
   }, [
     filteredAttempts,
     childrenList,
-    filterChildId,
+    effectiveFilterChildId,
     relevantTopicsForAnalytics,
     t.htmlLang,
   ]);
@@ -843,6 +848,7 @@ export function ParentPanel({
                         key={mod.id}
                         type="button"
                         onClick={() => setNewGrade(mod.grade)}
+                        aria-pressed={selected}
                         className={`rounded-xl border px-2.5 py-1.5 text-xs font-extrabold transition ${
                           selected
                             ? 'border-orange-500 bg-orange-500 text-white'
@@ -887,7 +893,7 @@ export function ParentPanel({
           {/* Filter & Actions */}
           <section className="flex flex-wrap items-center justify-between gap-2 rounded-3xl border-2 border-amber-200 bg-white p-4 shadow-xs">
             <select
-              value={filterChildId}
+              value={effectiveFilterChildId}
               aria-label={t.progressFilterAria}
               onChange={(e) => {
                 setFilterChildId(e.target.value);
@@ -930,7 +936,7 @@ export function ParentPanel({
                   <button
                     type="button"
                     onClick={() => {
-                      void onClearHistory(filterChildId === 'all' ? 'all' : filterChildId);
+                      void onClearHistory(effectiveFilterChildId === 'all' ? 'all' : effectiveFilterChildId);
                       setConfirmClear(false);
                     }}
                     className="inline-flex items-center gap-1 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-bold text-white"

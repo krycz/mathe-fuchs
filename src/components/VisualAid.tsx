@@ -362,7 +362,17 @@ function projectQuad(
   ];
 }
 
-function DiceSvg({ top, front, right }: { top: number; front: number; right: number }) {
+function DiceSvg({
+  top,
+  front,
+  right,
+  frontLabel,
+}: {
+  top: number;
+  front: number;
+  right: number;
+  frontLabel?: string;
+}) {
   // Isometric vertices
   const pTopBack: [number, number] = [80, 16];
   const pTopLeft: [number, number] = [34, 39];
@@ -373,7 +383,7 @@ function DiceSvg({ top, front, right }: { top: number; front: number; right: num
   const pBotRight: [number, number] = [126, 92];
 
   return (
-    <svg viewBox="0 0 160 130" className="mx-auto h-28 w-36 sm:h-32 sm:w-40" aria-hidden="true">
+    <svg viewBox="0 0 160 132" className="mx-auto h-28 w-36 sm:h-32 sm:w-40" aria-hidden="true">
       {/* Top face */}
       <polygon
         points={`${pTopBack.join(',')} ${pTopRight.join(',')} ${pTopCenter.join(',')} ${pTopLeft.join(',')}`}
@@ -413,6 +423,18 @@ function DiceSvg({ top, front, right }: { top: number; front: number; right: num
         const [x, y] = projectQuad(pTopCenter, pTopRight, pBotCenter, u, v);
         return <circle key={`r-${idx}`} cx={x} cy={y} r="3.8" fill="#0f172a" />;
       })}
+      {frontLabel && (
+        <text
+          x="52"
+          y="122"
+          textAnchor="middle"
+          fontSize="9.5"
+          fontWeight="800"
+          fill="#475569"
+        >
+          {frontLabel}
+        </text>
+      )}
     </svg>
   );
 }
@@ -422,7 +444,7 @@ function CubeBuildingSvg({ stacks }: { stacks: number[][] }) {
   const dy = 11;
   const dz = 20;
   const originX = 80;
-  const originY = 66;
+  const originY = 76;
 
   const cubes: { r: number; c: number; z: number; cx: number; cy: number }[] = [];
   for (let r = 0; r < stacks.length; r++) {
@@ -439,7 +461,7 @@ function CubeBuildingSvg({ stacks }: { stacks: number[][] }) {
   cubes.sort((a, b) => a.r + a.c - (b.r + b.c) || a.z - b.z);
 
   return (
-    <svg viewBox="0 0 180 140" className="mx-auto h-32 w-44 sm:h-36 sm:w-48" aria-hidden="true">
+    <svg viewBox="0 0 180 152" className="mx-auto h-32 w-44 sm:h-36 sm:w-48" aria-hidden="true">
       {cubes.map(({ r, c, z, cx, cy }) => (
         <g
           key={`${r}-${c}-${z}`}
@@ -1056,7 +1078,12 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
         )}
         {visual.variant === 'dice' && (
           <>
-            <DiceSvg top={visual.top} front={visual.front} right={visual.right} />
+            <DiceSvg
+              top={visual.top}
+              front={visual.front}
+              right={visual.right}
+              frontLabel={lang === 'de' ? 'vorne' : 'front'}
+            />
             {showSecondary && (
               <p className="mt-1.5 text-center text-xs font-bold text-cyan-950">
                 {t.diceRuleHint}

@@ -497,7 +497,6 @@ export function App() {
     setErrorBanner(null);
     await signOutUser();
     setMode('practice');
-    startNewProblem(guestChild);
   };
 
   const upsertFamilyPrefs = useCallback(
@@ -547,10 +546,6 @@ export function App() {
     setSelectedChildId(childId);
     if (document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
-    }
-    const nextChild = childrenList.find((c) => c.id === childId);
-    if (nextChild) {
-      startNewProblem(nextChild);
     }
     if (!auth.currentUser) return;
     const uid = auth.currentUser.uid;
@@ -605,28 +600,6 @@ export function App() {
       });
       await upsertFamilyPrefs(currentUser.uid, { selectedChildId: ref.id });
       setSelectedChildId(ref.id);
-      startNewProblem({
-        id: ref.id,
-        ownerId: currentUser.uid,
-        name: cleanName,
-        avatar,
-        subject,
-        grade,
-        stars: 0,
-        streak: 0,
-        bestStreak: 0,
-        settings: {
-          difficulty: DEFAULT_CHILD_SETTINGS.difficulty,
-          allowBridging: DEFAULT_CHILD_SETTINGS.allowBridging,
-          categories: { ...DEFAULT_CHILD_SETTINGS.categories },
-        },
-        moduleSettings: {
-          'math-g1': g1Initial,
-          'math-g3': g3Initial,
-        },
-        createdAt: null,
-        updatedAt: null,
-      });
       return true;
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : String(err));
@@ -680,7 +653,6 @@ export function App() {
         const remaining = childrenList.find((c) => c.id !== childId);
         if (remaining) {
           setSelectedChildId(remaining.id);
-          startNewProblem(remaining);
         }
       }
     } catch (err) {

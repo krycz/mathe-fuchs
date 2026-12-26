@@ -120,7 +120,6 @@ export function PracticeView({
           blurFocusedTrigger();
           onBackspace();
         } else if (
-          e.key === 'Tab' ||
           e.key === ' ' ||
           e.key === 'r' ||
           e.key === 'R' ||
@@ -224,8 +223,10 @@ export function PracticeView({
           )}
           <button
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => !isSuccess && onSelectSlot('primary')}
             aria-label={t.quotientLabel}
+            aria-pressed={activeSlot === 'primary'}
             className={`inline-flex min-w-[64px] items-center justify-center rounded-2xl border-[3px] px-3 py-2 text-2xl font-black transition sm:min-w-[80px] sm:border-4 sm:text-4xl ${answerBoxClass(
               activeSlot === 'primary'
             )}`}
@@ -237,8 +238,10 @@ export function PracticeView({
           </span>
           <button
             type="button"
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => !isSuccess && onSelectSlot('secondary')}
             aria-label={t.remainderLabel}
+            aria-pressed={activeSlot === 'secondary'}
             className={`inline-flex min-w-[58px] items-center justify-center rounded-2xl border-[3px] px-3 py-2 text-2xl font-black transition sm:min-w-[72px] sm:border-4 sm:text-4xl ${answerBoxClass(
               activeSlot === 'secondary'
             )}`}
@@ -316,18 +319,29 @@ export function PracticeView({
         </div>
 
         <div className="flex items-center gap-2">
-          {!problem.visual.alwaysShow && !isSuccess && (
-            <button
-              type="button"
-              onClick={onToggleHint}
-              className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-900 transition hover:bg-amber-200 active:scale-95"
-            >
-              <Lightbulb className="h-3.5 w-3.5" />
-              <span>
-                {showHint ? t.hideHint : activeModule.hintButtonLabel[lang]}
-              </span>
-            </button>
-          )}
+          {(() => {
+            const hasOptionalHint =
+              !problem.visual.alwaysShow ||
+              (problem.visual.type === 'analogClock' && Boolean(problem.visual.caption)) ||
+              (problem.visual.type === 'geometryVisual' &&
+                (problem.visual.variant === 'dice' ||
+                  (problem.visual.variant === 'symmetry' &&
+                    Boolean(problem.visual.showAxesOnHint))));
+            if (!hasOptionalHint || isSuccess) return null;
+            return (
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={onToggleHint}
+                className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-900 transition hover:bg-amber-200 active:scale-95"
+              >
+                <Lightbulb className="h-3.5 w-3.5" />
+                <span>
+                  {showHint ? t.hideHint : activeModule.hintButtonLabel[lang]}
+                </span>
+              </button>
+            );
+          })()}
           <span className="rounded-full border border-sky-200 bg-sky-100 px-3 py-1 text-xs font-extrabold text-sky-900">
             {t.levelBadge(problem.difficulty)}
           </span>
