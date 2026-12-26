@@ -14,8 +14,13 @@ import {
 } from 'firebase/firestore';
 import { ExternalLink, LogIn, RotateCw } from 'lucide-react';
 import { Header } from './components/Header';
-import { ParentPanel } from './components/ParentPanel';
-import { PracticeView } from './components/PracticeView';
+import { ParentPanel, type ChildCurriculumPatch } from './components/ParentPanel';
+import { PracticeView, type InputSlot } from './components/PracticeView';
+import {
+  checkProblemAnswer,
+  generateProblemForChild,
+  getChildModule,
+} from './curricula/registry';
 import {
   auth,
   db,
@@ -27,15 +32,27 @@ import {
   signOutUser,
 } from './firebase';
 import { TRANSLATIONS } from './i18n';
-import { generateProblem } from './math/generator';
 import {
+  ALL_TIMES_TABLES,
+  ALL_TOPIC_KEYS,
   DEFAULT_CHILD_SETTINGS,
+  DEFAULT_G1_CONFIG,
+  DEFAULT_G3_CONFIG,
+  G1_CATEGORY_KEYS,
+  G3_CATEGORY_KEYS,
   type AttemptLog,
   type ChildProfile,
-  type ChildSettings,
+  type Difficulty,
   type FeedbackState,
+  type G1CategoryKey,
+  type G3CategoryKey,
+  type GradeId,
   type Language,
+  type ModuleSettingsMap,
   type Problem,
+  type SubjectId,
+  type TimesTableNumber,
+  type TopicKey,
 } from './types';
 
 function makeGuestChild(name: string): ChildProfile {
@@ -44,6 +61,8 @@ function makeGuestChild(name: string): ChildProfile {
     ownerId: '',
     name,
     avatar: '🦊',
+    subject: 'math',
+    grade: 1,
     stars: 0,
     streak: 0,
     bestStreak: 0,
@@ -52,14 +71,73 @@ function makeGuestChild(name: string): ChildProfile {
       allowBridging: DEFAULT_CHILD_SETTINGS.allowBridging,
       categories: { ...DEFAULT_CHILD_SETTINGS.categories },
     },
+    moduleSettings: {
+      'math-g1': {
+        ...DEFAULT_G1_CONFIG,
+        enabledTopics: [...DEFAULT_G1_CONFIG.enabledTopics],
+      },
+      'math-g3': {
+        ...DEFAULT_G3_CONFIG,
+        enabledTopics: [...DEFAULT_G3_CONFIG.enabledTopics],
+        timesTables: [...DEFAULT_G3_CONFIG.timesTables],
+      },
+    },
     createdAt: null,
     updatedAt: null,
   };
 }
 
+function parseDifficulty(val: unknown): Difficulty {
+  return val === 2 || val === 3 ? val : 1;
+}
+
+function parseModuleSettings(raw: unknown): ModuleSettingsMap {
+  const result: ModuleSettingsMap = {};
+  if (!raw || typeof raw !== 'object') return result;
+  const obj = raw as Record<string, unknown>;
+
+  if (obj['math-g1'] && typeof obj['math-g1'] === 'object') {
+    const g1 = obj['math-g1'] as Record<string, unknown>;
+    const rawTopics = Array.isArray(g1.enabledTopics) ? g1.enabledTopics : [];
+    const enabledTopics = rawTopics.filter((t): t is G1CategoryKey =>
+      (G1_CATEGORY_KEYS as readonly string[]).includes(String(t))
+    );
+    if (enabledTopics.length > 0) {
+      result['math-g1'] = {
+        difficulty: parseDifficulty(g1.difficulty),
+        allowBridging: Boolean(g1.allowBridging),
+        enabledTopics,
+      };
+    }
+  }
+
+  if (obj['math-g3'] && typeof obj['math-g3'] === 'object') {
+    const g3 = obj['math-g3'] as Record<string, unknown>;
+    const rawTopics = Array.isArray(g3.enabledTopics) ? g3.enabledTopics : [];
+    const enabledTopics = rawTopics.filter((t): t is G3CategoryKey =>
+      (G3_CATEGORY_KEYS as readonly string[]).includes(String(t))
+    );
+    const rawTables = Array.isArray(g3.timesTables) ? g3.timesTables : [];
+    const timesTables = rawTables.filter((n): n is TimesTableNumber =>
+      (ALL_TIMES_TABLES as readonly number[]).includes(Number(n))
+    );
+    if (enabledTopics.length > 0) {
+      result['math-g3'] = {
+        difficulty: parseDifficulty(g3.difficulty),
+        allowRemainders: Boolean(g3.allowRemainders),
+        enabledTopics,
+        timesTables: timesTables.length > 0 ? timesTables : [...ALL_TIMES_TABLES],
+      };
+    }
+  }
+
+  return result;
+}
+
 interface PendingAttemptPayload {
   attemptId: string;
   problem: Problem;
+  expectedAnswerText: string;
   firstTry: boolean;
   attemptsCount: number;
   durationSec: number;
@@ -93,12 +171,15 @@ export function App() {
   const activeChildren = user && childrenList.length > 0 ? childrenList : [guestChild];
   const selectedChild =
     activeChildren.find((c) => c.id === selectedChildId) ?? activeChildren[0];
+  const activeModule = getChildModule(selectedChild);
 
   // Current exercise state
   const [problem, setProblem] = useState<Problem>(() =>
-    generateProblem(DEFAULT_CHILD_SETTINGS)
+    generateProblemForChild(makeGuestChild('Kind 1'))
   );
   const [userInput, setUserInput] = useState('');
+  const [secondaryInput, setSecondaryInput] = useState('');
+  const [activeSlot, setActiveSlot] = useState<InputSlot>('primary');
   const [showHint, setShowHint] = useState(false);
   const [hintUsed, setHintUsed] = useState(false);
   const [attemptsCount, setAttemptsCount] = useState(0);
@@ -114,17 +195,19 @@ export function App() {
 
   const pendingSaveRef = useRef<PendingAttemptPayload | null>(null);
 
-  const exerciseContextKey = `${selectedChild.id}:${JSON.stringify(selectedChild.settings)}`;
+  const exerciseContextKey = `${selectedChild.id}:${selectedChild.subject}:${selectedChild.grade}:${JSON.stringify(selectedChild.settings)}:${JSON.stringify(selectedChild.moduleSettings)}`;
   const lastExerciseContextRef = useRef<string>(exerciseContextKey);
 
   useEffect(() => {
     document.documentElement.lang = t.htmlLang;
-    document.title = `${t.appTitle} 1. Klasse`;
-  }, [t.htmlLang, t.appTitle]);
+    document.title = `${t.appTitle} • ${activeModule.gradeLabel[lang]}`;
+  }, [t.htmlLang, t.appTitle, activeModule, lang]);
 
-  const startNewProblem = useCallback((settings: ChildSettings, prevQuestion?: string) => {
-    setProblem(generateProblem(settings, prevQuestion));
+  const startNewProblem = useCallback((child: ChildProfile, prevQuestion?: string) => {
+    setProblem(generateProblemForChild(child, prevQuestion));
     setUserInput('');
+    setSecondaryInput('');
+    setActiveSlot('primary');
     setShowHint(false);
     setHintUsed(false);
     setAttemptsCount(0);
@@ -133,13 +216,13 @@ export function App() {
     startTimeRef.current = Date.now();
   }, []);
 
-  // Keep the active problem synced with the resolved child ID & settings (ignores stars/streak-only updates)
+  // Keep the active problem synced with the resolved child ID, grade & module settings
   useEffect(() => {
     if (lastExerciseContextRef.current !== exerciseContextKey) {
       lastExerciseContextRef.current = exerciseContextKey;
-      startNewProblem(selectedChild.settings);
+      startNewProblem(selectedChild);
     }
-  }, [exerciseContextKey, selectedChild.settings, startNewProblem]);
+  }, [exerciseContextKey, selectedChild, startNewProblem]);
 
   // Auth listener + gated Firestore realtime listeners
   useEffect(() => {
@@ -215,18 +298,20 @@ export function App() {
           const loaded: ChildProfile[] = snap.docs
             .map((d) => {
               const data = d.data();
+              const grade: GradeId = data.grade === 3 ? 3 : 1;
+              const subject: SubjectId = 'math';
               return {
                 id: d.id,
                 ownerId: String(data.ownerId ?? uid),
                 name: String(data.name ?? 'Kind 1'),
                 avatar: String(data.avatar ?? '🦊'),
+                subject,
+                grade,
                 stars: Number(data.stars ?? 0),
                 streak: Number(data.streak ?? 0),
                 bestStreak: Number(data.bestStreak ?? 0),
                 settings: {
-                  difficulty: (data.settings?.difficulty === 2 || data.settings?.difficulty === 3
-                    ? data.settings.difficulty
-                    : 1) as 1 | 2 | 3,
+                  difficulty: parseDifficulty(data.settings?.difficulty),
                   allowBridging: Boolean(data.settings?.allowBridging),
                   categories: {
                     counting: Boolean(data.settings?.categories?.counting ?? true),
@@ -237,13 +322,20 @@ export function App() {
                     money: Boolean(data.settings?.categories?.money ?? true),
                   },
                 },
+                moduleSettings: parseModuleSettings(data.moduleSettings),
                 createdAt: data.createdAt ?? null,
                 updatedAt: data.updatedAt ?? null,
               };
             })
             .sort((a, b) => {
-              const ta = a.createdAt && typeof a.createdAt.toMillis === 'function' ? a.createdAt.toMillis() : 0;
-              const tb = b.createdAt && typeof b.createdAt.toMillis === 'function' ? b.createdAt.toMillis() : 0;
+              const ta =
+                a.createdAt && typeof a.createdAt.toMillis === 'function'
+                  ? a.createdAt.toMillis()
+                  : 0;
+              const tb =
+                b.createdAt && typeof b.createdAt.toMillis === 'function'
+                  ? b.createdAt.toMillis()
+                  : 0;
               return ta - tb;
             });
 
@@ -265,6 +357,8 @@ export function App() {
                       ownerId: uid,
                       name: langRef.current === 'en' ? 'Child 1' : 'Kind 1',
                       avatar: '🦊',
+                      subject: 'math',
+                      grade: 1,
                       stars: 0,
                       streak: 0,
                       bestStreak: 0,
@@ -272,6 +366,17 @@ export function App() {
                         difficulty: DEFAULT_CHILD_SETTINGS.difficulty,
                         allowBridging: DEFAULT_CHILD_SETTINGS.allowBridging,
                         categories: { ...DEFAULT_CHILD_SETTINGS.categories },
+                      },
+                      moduleSettings: {
+                        'math-g1': {
+                          ...DEFAULT_G1_CONFIG,
+                          enabledTopics: [...DEFAULT_G1_CONFIG.enabledTopics],
+                        },
+                        'math-g3': {
+                          ...DEFAULT_G3_CONFIG,
+                          enabledTopics: [...DEFAULT_G3_CONFIG.enabledTopics],
+                          timesTables: [...DEFAULT_G3_CONFIG.timesTables],
+                        },
                       },
                       createdAt: serverTimestamp(),
                       updatedAt: serverTimestamp(),
@@ -314,15 +419,26 @@ export function App() {
         attemptsQuery,
         (snap) => {
           const loaded: AttemptLog[] = snap.docs
-            .map((d) => {
+            .map((d): AttemptLog => {
               const data = d.data();
+              const rawCat = String(data.category ?? 'addsub');
+              const category: TopicKey = (ALL_TOPIC_KEYS as readonly string[]).includes(rawCat)
+                ? (rawCat as TopicKey)
+                : 'addsub';
+              const inferredGrade: GradeId =
+                data.grade === 3 ||
+                (G3_CATEGORY_KEYS as readonly string[]).includes(category)
+                  ? 3
+                  : 1;
               return {
                 id: d.id,
                 ownerId: String(data.ownerId ?? uid),
                 childId: String(data.childId ?? ''),
                 childName: String(data.childName ?? ''),
-                category: data.category,
-                difficulty: (data.difficulty === 2 || data.difficulty === 3 ? data.difficulty : 1) as 1 | 2 | 3,
+                subject: 'math',
+                grade: inferredGrade,
+                category,
+                difficulty: parseDifficulty(data.difficulty),
                 question: String(data.question ?? ''),
                 expectedAnswer: String(data.expectedAnswer ?? ''),
                 firstTry: Boolean(data.firstTry),
@@ -333,8 +449,14 @@ export function App() {
               };
             })
             .sort((a, b) => {
-              const ta = a.createdAt && typeof a.createdAt.toMillis === 'function' ? a.createdAt.toMillis() : Date.now();
-              const tb = b.createdAt && typeof b.createdAt.toMillis === 'function' ? b.createdAt.toMillis() : Date.now();
+              const ta =
+                a.createdAt && typeof a.createdAt.toMillis === 'function'
+                  ? a.createdAt.toMillis()
+                  : Date.now();
+              const tb =
+                b.createdAt && typeof b.createdAt.toMillis === 'function'
+                  ? b.createdAt.toMillis()
+                  : Date.now();
               return tb - ta;
             });
           setAttempts(loaded);
@@ -375,7 +497,7 @@ export function App() {
     setErrorBanner(null);
     await signOutUser();
     setMode('practice');
-    startNewProblem(DEFAULT_CHILD_SETTINGS);
+    startNewProblem(guestChild);
   };
 
   const upsertFamilyPrefs = useCallback(
@@ -394,7 +516,9 @@ export function App() {
             lang: patch.lang ?? langRef.current,
             selectedChildId:
               patch.selectedChildId ??
-              (selectedChildId && selectedChildId !== 'preview-child' ? selectedChildId : ''),
+              (selectedChildId && selectedChildId !== 'preview-child'
+                ? selectedChildId
+                : ''),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
@@ -421,9 +545,12 @@ export function App() {
 
   const handleSelectChild = async (childId: string) => {
     setSelectedChildId(childId);
+    if (document.activeElement instanceof HTMLElement) {
+      document.activeElement.blur();
+    }
     const nextChild = childrenList.find((c) => c.id === childId);
     if (nextChild) {
-      startNewProblem(nextChild.settings);
+      startNewProblem(nextChild);
     }
     if (!auth.currentUser) return;
     const uid = auth.currentUser.uid;
@@ -434,16 +561,33 @@ export function App() {
     }
   };
 
-  const handleAddChild = async (name: string, avatar: string): Promise<boolean> => {
+  const handleAddChild = async (
+    name: string,
+    avatar: string,
+    grade: GradeId = 1,
+    subject: SubjectId = 'math'
+  ): Promise<boolean> => {
     const currentUser = await ensureSignedIn();
     if (!currentUser) return false;
     setIsSyncing(true);
     setErrorBanner(null);
     try {
+      const cleanName = name.trim().slice(0, 40);
+      const g1Initial = {
+        ...DEFAULT_G1_CONFIG,
+        enabledTopics: [...DEFAULT_G1_CONFIG.enabledTopics],
+      };
+      const g3Initial = {
+        ...DEFAULT_G3_CONFIG,
+        enabledTopics: [...DEFAULT_G3_CONFIG.enabledTopics],
+        timesTables: [...DEFAULT_G3_CONFIG.timesTables],
+      };
       const ref = await addDoc(collection(db, 'children'), {
         ownerId: currentUser.uid,
-        name: name.trim().slice(0, 40),
+        name: cleanName,
         avatar,
+        subject,
+        grade,
         stars: 0,
         streak: 0,
         bestStreak: 0,
@@ -452,12 +596,37 @@ export function App() {
           allowBridging: DEFAULT_CHILD_SETTINGS.allowBridging,
           categories: { ...DEFAULT_CHILD_SETTINGS.categories },
         },
+        moduleSettings: {
+          'math-g1': g1Initial,
+          'math-g3': g3Initial,
+        },
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
       await upsertFamilyPrefs(currentUser.uid, { selectedChildId: ref.id });
       setSelectedChildId(ref.id);
-      startNewProblem(DEFAULT_CHILD_SETTINGS);
+      startNewProblem({
+        id: ref.id,
+        ownerId: currentUser.uid,
+        name: cleanName,
+        avatar,
+        subject,
+        grade,
+        stars: 0,
+        streak: 0,
+        bestStreak: 0,
+        settings: {
+          difficulty: DEFAULT_CHILD_SETTINGS.difficulty,
+          allowBridging: DEFAULT_CHILD_SETTINGS.allowBridging,
+          categories: { ...DEFAULT_CHILD_SETTINGS.categories },
+        },
+        moduleSettings: {
+          'math-g1': g1Initial,
+          'math-g3': g3Initial,
+        },
+        createdAt: null,
+        updatedAt: null,
+      });
       return true;
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : String(err));
@@ -511,7 +680,7 @@ export function App() {
         const remaining = childrenList.find((c) => c.id !== childId);
         if (remaining) {
           setSelectedChildId(remaining.id);
-          startNewProblem(remaining.settings);
+          startNewProblem(remaining);
         }
       }
     } catch (err) {
@@ -522,13 +691,19 @@ export function App() {
     }
   };
 
-  const handleUpdateChildSettings = async (childId: string, settings: ChildSettings) => {
+  const handleUpdateChildCurriculum = async (
+    childId: string,
+    patch: ChildCurriculumPatch
+  ) => {
     const currentUser = await ensureSignedIn();
     if (!currentUser || childId === 'preview-child') return;
     setIsSyncing(true);
     try {
       await updateDoc(doc(db, 'children', childId), {
-        settings,
+        subject: patch.subject,
+        grade: patch.grade,
+        settings: patch.settings,
+        moduleSettings: patch.moduleSettings,
         updatedAt: serverTimestamp(),
       });
     } catch (err) {
@@ -549,7 +724,6 @@ export function App() {
           ? attempts
           : attempts.filter((a) => a.childId === targetChildId);
 
-      // Delete in chunks to stay under Firestore's 500-op batch limit
       for (let i = 0; i < matchingAttempts.length; i += 400) {
         const batch = writeBatch(db);
         for (const a of matchingAttempts.slice(i, i + 400)) {
@@ -578,18 +752,33 @@ export function App() {
     }
   };
 
+  const maxDigits = problem.maxDigits ?? 4;
+
   const handleDigit = useCallback(
     (digit: string) => {
       if (feedback?.type === 'success') return;
-      setUserInput((prev) => (prev.length < 3 ? prev + digit : prev));
+      if (problem.inputType === 'quotientRemainder' && activeSlot === 'secondary') {
+        setSecondaryInput((prev) => (prev.length < maxDigits ? prev + digit : prev));
+        return;
+      }
+      setUserInput((prev) => (prev.length < maxDigits ? prev + digit : prev));
     },
-    [feedback?.type]
+    [activeSlot, feedback?.type, maxDigits, problem.inputType]
   );
 
   const handleBackspace = useCallback(() => {
     if (feedback?.type === 'success') return;
+    if (problem.inputType === 'quotientRemainder' && activeSlot === 'secondary') {
+      if (secondaryInput.length > 0) {
+        setSecondaryInput((prev) => prev.slice(0, -1));
+      } else {
+        setActiveSlot('primary');
+        setUserInput((prev) => prev.slice(0, -1));
+      }
+      return;
+    }
     setUserInput((prev) => prev.slice(0, -1));
-  }, [feedback?.type]);
+  }, [activeSlot, feedback?.type, problem.inputType, secondaryInput.length]);
 
   const handleToggleHint = () => {
     setShowHint((prev) => {
@@ -652,10 +841,12 @@ export function App() {
                 ownerId: uid,
                 childId: targetChildId,
                 childName,
+                subject: payload.problem.subject,
+                grade: payload.problem.grade,
                 category: payload.problem.category,
                 difficulty: payload.problem.difficulty,
-                question: payload.problem.questionText,
-                expectedAnswer: payload.problem.correctAnswer,
+                question: payload.problem.questionText.slice(0, 240),
+                expectedAnswer: payload.expectedAnswerText.slice(0, 40),
                 firstTry: payload.firstTry,
                 attemptsCount: Math.min(100, payload.attemptsCount),
                 durationSec: payload.durationSec,
@@ -697,7 +888,8 @@ export function App() {
 
   // Resume saving a guest's completed problem once auth, family preferences, and child profile resolve
   useEffect(() => {
-    if (!user || !familyLoaded || childrenList.length === 0 || !pendingSaveRef.current) return;
+    if (!user || !familyLoaded || childrenList.length === 0 || !pendingSaveRef.current)
+      return;
     const pending = pendingSaveRef.current;
     pendingSaveRef.current = null;
     const targetChild =
@@ -710,21 +902,31 @@ export function App() {
   const handleSubmitAnswer = useCallback(
     async (overrideValue?: string) => {
       if (submitting || feedback?.type === 'success') return;
-      const val = (overrideValue ?? userInput).trim();
-      if (!val) return;
+      const primary = (overrideValue ?? userInput).trim();
+      if (!primary) return;
+      if (
+        problem.inputType === 'quotientRemainder' &&
+        secondaryInput.trim().length === 0
+      ) {
+        return;
+      }
       if (overrideValue) setUserInput(overrideValue);
 
       const nextAttempts = attemptsCount + 1;
       setAttemptsCount(nextAttempts);
 
-      const isCorrect =
-        problem.inputType === 'compare'
-          ? val === problem.correctAnswer
-          : Number(val) === Number(problem.correctAnswer);
+      const isCorrect = checkProblemAnswer(problem, primary, secondaryInput);
 
       if (!isCorrect) {
-        setFeedback({ type: 'retry', message: t.tryAgain });
-        setUserInput('');
+        setFeedback({
+          type: 'retry',
+          message: activeModule.retryHintMessage[lang],
+        });
+        if (problem.inputType !== 'choice') {
+          setUserInput('');
+          setSecondaryInput('');
+          setActiveSlot('primary');
+        }
         setShowHint(true);
         setHintUsed(true);
         if (auth.currentUser && selectedChild.id !== 'preview-child') {
@@ -748,9 +950,13 @@ export function App() {
         0.1,
         Math.min(3600, Math.round(((Date.now() - startTimeRef.current) / 1000) * 10) / 10)
       );
+      const expectedAnswerText =
+        problem.expectedAnswerDisplay?.[lang] ?? problem.correctAnswer;
+
       const payload: PendingAttemptPayload = {
         attemptId: doc(collection(db, 'attempts')).id,
         problem,
+        expectedAnswerText,
         firstTry,
         attemptsCount: nextAttempts,
         durationSec,
@@ -777,13 +983,16 @@ export function App() {
       await commitSolvedAttempt(auth.currentUser.uid, targetChild.id, payload);
     },
     [
+      activeModule.retryHintMessage,
       attemptsCount,
       childrenList,
       commitSolvedAttempt,
       ensureSignedIn,
       feedback?.type,
       hintUsed,
+      lang,
       problem,
+      secondaryInput,
       selectedChild.id,
       selectedChildId,
       submitting,
@@ -799,6 +1008,9 @@ export function App() {
       setMode('parent');
     } else {
       setMode('practice');
+      if (document.activeElement instanceof HTMLElement) {
+        document.activeElement.blur();
+      }
     }
   };
 
@@ -898,27 +1110,32 @@ export function App() {
       <main className="flex flex-1 flex-col">
         {mode === 'practice' ? (
           <PracticeView
+            lang={lang}
             t={t}
             child={selectedChild}
             problem={problem}
             userInput={userInput}
+            secondaryInput={secondaryInput}
+            activeSlot={activeSlot}
             showHint={showHint}
             feedback={feedback}
             submitting={submitting}
             onDigit={handleDigit}
             onBackspace={handleBackspace}
+            onSelectSlot={setActiveSlot}
             onSubmitAnswer={(v) => void handleSubmitAnswer(v)}
             onToggleHint={handleToggleHint}
-            onNextProblem={() => startNewProblem(selectedChild.settings, problem.questionText)}
+            onNextProblem={() => startNewProblem(selectedChild, problem.questionText)}
           />
         ) : (
           <ParentPanel
+            lang={lang}
             t={t}
             childrenList={activeChildren}
             selectedChild={selectedChild}
             attempts={attempts}
             onSelectChild={(id) => void handleSelectChild(id)}
-            onUpdateChildSettings={handleUpdateChildSettings}
+            onUpdateChildCurriculum={handleUpdateChildCurriculum}
             onAddChild={handleAddChild}
             onRenameChild={handleRenameChild}
             onDeleteChild={handleDeleteChild}

@@ -33,7 +33,7 @@
     },
     "ChildProfile": {
       "title": "ChildProfile",
-      "description": "Per-child profile, stars, streaks, and math settings",
+      "description": "Per-child profile with fixed parent-configurable grade/subject, stars, streaks, and per-curriculum settings",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -51,6 +51,15 @@
           "description": "Emoji avatar for the child",
           "maxLength": 16
         },
+        "subject": {
+          "type": "string",
+          "description": "Assigned curriculum subject ('math')",
+          "pattern": "^(math)$"
+        },
+        "grade": {
+          "type": "integer",
+          "description": "Assigned Lehrplan 21 grade level (1 or 3)"
+        },
         "stars": {
           "type": "integer",
           "description": "Total stars earned by this child"
@@ -65,7 +74,7 @@
         },
         "settings": {
           "type": "object",
-          "description": "Per-child difficulty, bridging flag, and enabled category toggles",
+          "description": "Backwards-compatible Grade 1 settings mirror",
           "properties": {
             "difficulty": { "type": "integer" },
             "allowBridging": { "type": "boolean" },
@@ -84,6 +93,40 @@
           },
           "required": ["difficulty", "allowBridging", "categories"]
         },
+        "moduleSettings": {
+          "type": "object",
+          "description": "Per-curriculum module configuration map ('math-g1', 'math-g3')",
+          "properties": {
+            "math-g1": {
+              "type": "object",
+              "properties": {
+                "difficulty": { "type": "integer" },
+                "allowBridging": { "type": "boolean" },
+                "enabledTopics": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                }
+              },
+              "required": ["difficulty", "allowBridging", "enabledTopics"]
+            },
+            "math-g3": {
+              "type": "object",
+              "properties": {
+                "difficulty": { "type": "integer" },
+                "allowRemainders": { "type": "boolean" },
+                "enabledTopics": {
+                  "type": "array",
+                  "items": { "type": "string" }
+                },
+                "timesTables": {
+                  "type": "array",
+                  "items": { "type": "integer" }
+                }
+              },
+              "required": ["difficulty", "allowRemainders", "enabledTopics", "timesTables"]
+            }
+          }
+        },
         "createdAt": {
           "type": "string",
           "description": "Firestore server timestamp when created"
@@ -97,7 +140,7 @@
     },
     "AttemptLog": {
       "title": "AttemptLog",
-      "description": "Completed exercise attempt record linked to a child profile",
+      "description": "Completed exercise attempt record linked to a child profile and curriculum topic",
       "type": "object",
       "properties": {
         "ownerId": {
@@ -115,10 +158,19 @@
           "description": "Snapshot of child first name at attempt time",
           "maxLength": 40
         },
+        "subject": {
+          "type": "string",
+          "description": "Subject identifier ('math')",
+          "pattern": "^(math)$"
+        },
+        "grade": {
+          "type": "integer",
+          "description": "Grade level at attempt time (1 or 3)"
+        },
         "category": {
           "type": "string",
-          "description": "Curriculum category key",
-          "pattern": "^(counting|bonds|addsub|doublehalf|compare|money)$"
+          "description": "Curriculum topic key across registered modules",
+          "pattern": "^(counting|bonds|addsub|doublehalf|compare|money|placevalue|addsub1000|multiply|divide|money1000|measures|geometry|patterns|worddata)$"
         },
         "difficulty": {
           "type": "integer",
@@ -127,12 +179,12 @@
         "question": {
           "type": "string",
           "description": "Formatted problem prompt/equation",
-          "maxLength": 120
+          "maxLength": 240
         },
         "expectedAnswer": {
           "type": "string",
           "description": "Correct answer text",
-          "maxLength": 20
+          "maxLength": 40
         },
         "firstTry": {
           "type": "boolean",
@@ -178,11 +230,11 @@
     },
     "/children/{childId}": {
       "schema": "ChildProfile",
-      "description": "Child profiles with individual difficulty, categories, stars, and streaks"
+      "description": "Child profiles with individual grade, per-curriculum module settings, stars, and streaks"
     },
     "/attempts/{attemptId}": {
       "schema": "AttemptLog",
-      "description": "Immutable solved exercise log entries for analytics"
+      "description": "Immutable solved exercise log entries for analytics across grades and subjects"
     }
   }
 }

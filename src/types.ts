@@ -2,9 +2,17 @@ import type { Timestamp } from 'firebase/firestore';
 
 export type Language = 'de' | 'en';
 
+export type LocalizedString = Record<Language, string>;
+
+export type SubjectId = 'math';
+
+export type GradeId = 1 | 3;
+
+export type ModuleId = 'math-g1' | 'math-g3';
+
 export type Difficulty = 1 | 2 | 3;
 
-export const CATEGORY_KEYS = [
+export const G1_CATEGORY_KEYS = [
   'counting',
   'bonds',
   'addsub',
@@ -13,25 +21,56 @@ export const CATEGORY_KEYS = [
   'money',
 ] as const;
 
-export type CategoryKey = (typeof CATEGORY_KEYS)[number];
+export const G3_CATEGORY_KEYS = [
+  'placevalue',
+  'addsub1000',
+  'multiply',
+  'divide',
+  'money1000',
+  'measures',
+  'geometry',
+  'patterns',
+  'worddata',
+] as const;
 
-export const CATEGORY_COLORS: Record<CategoryKey, string> = {
-  counting: '#f97316',
-  bonds: '#ec4899',
-  addsub: '#3b82f6',
-  doublehalf: '#8b5cf6',
-  compare: '#10b981',
-  money: '#eab308',
-};
+export const ALL_TOPIC_KEYS = [...G1_CATEGORY_KEYS, ...G3_CATEGORY_KEYS] as const;
+
+export type G1CategoryKey = (typeof G1_CATEGORY_KEYS)[number];
+export type G3CategoryKey = (typeof G3_CATEGORY_KEYS)[number];
+export type TopicKey = (typeof ALL_TOPIC_KEYS)[number];
+
+// Backwards-compatible alias for Grade 1 category map stored on legacy ChildProfile.settings
+export const CATEGORY_KEYS = G1_CATEGORY_KEYS;
+export type CategoryKey = G1CategoryKey;
+export type CategoryMap = Record<G1CategoryKey, boolean>;
+
+export const ALL_TIMES_TABLES = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
+export type TimesTableNumber = (typeof ALL_TIMES_TABLES)[number];
 
 export const AVATAR_OPTIONS = ['🦊', '🐻', '🐰', '🐼', '🦁', '🐸', '🐨', '🦄', '🐧', '🐱'] as const;
-
-export type CategoryMap = Record<CategoryKey, boolean>;
 
 export interface ChildSettings {
   difficulty: Difficulty;
   allowBridging: boolean;
   categories: CategoryMap;
+}
+
+export interface G1ModuleConfig {
+  difficulty: Difficulty;
+  enabledTopics: G1CategoryKey[];
+  allowBridging: boolean;
+}
+
+export interface G3ModuleConfig {
+  difficulty: Difficulty;
+  enabledTopics: G3CategoryKey[];
+  timesTables: TimesTableNumber[];
+  allowRemainders: boolean;
+}
+
+export interface ModuleSettingsMap {
+  'math-g1'?: G1ModuleConfig;
+  'math-g3'?: G3ModuleConfig;
 }
 
 export interface FamilyPreferences {
@@ -47,10 +86,13 @@ export interface ChildProfile {
   ownerId: string;
   name: string;
   avatar: string;
+  subject: SubjectId;
+  grade: GradeId;
   stars: number;
   streak: number;
   bestStreak: number;
   settings: ChildSettings;
+  moduleSettings: ModuleSettingsMap;
   createdAt: Timestamp | null;
   updatedAt: Timestamp | null;
 }
@@ -60,7 +102,9 @@ export interface AttemptLog {
   ownerId: string;
   childId: string;
   childName: string;
-  category: CategoryKey;
+  subject: SubjectId;
+  grade: GradeId;
+  category: TopicKey;
   difficulty: Difficulty;
   question: string;
   expectedAnswer: string;
@@ -86,17 +130,44 @@ export const DEFAULT_CHILD_SETTINGS: ChildSettings = {
   categories: { ...DEFAULT_CATEGORIES },
 };
 
-export type PromptKey =
-  | 'counting'
-  | 'bonds10'
-  | 'bonds20'
-  | 'addsub'
-  | 'addsubMissing'
-  | 'double'
-  | 'half'
-  | 'compare'
-  | 'moneyFr'
-  | 'moneyRp';
+export const DEFAULT_G1_CONFIG: G1ModuleConfig = {
+  difficulty: 1,
+  enabledTopics: [...G1_CATEGORY_KEYS],
+  allowBridging: false,
+};
+
+export const DEFAULT_G3_CORE_TOPICS: G3CategoryKey[] = [
+  'placevalue',
+  'addsub1000',
+  'multiply',
+  'divide',
+  'money1000',
+  'measures',
+];
+
+export const DEFAULT_G3_CONFIG: G3ModuleConfig = {
+  difficulty: 1,
+  enabledTopics: [...DEFAULT_G3_CORE_TOPICS],
+  timesTables: [...ALL_TIMES_TABLES],
+  allowRemainders: false,
+};
+
+export interface ChoiceOption {
+  value: string;
+  label: LocalizedString;
+}
+
+export type SolidKind = 'cube' | 'cuboid' | 'cylinder' | 'pyramid' | 'sphere' | 'cone';
+
+export type SymmetryShapeKind =
+  | 'butterfly'
+  | 'square'
+  | 'rectangle'
+  | 'equilateralTriangle'
+  | 'isoscelesTriangle'
+  | 'parallelogram'
+  | 'heart'
+  | 'arrow';
 
 export type VisualAid =
   | {
@@ -134,19 +205,119 @@ export type VisualAid =
       unit: 'Fr.' | 'Rp.';
       coins: number[];
       alwaysShow: boolean;
+    }
+  | {
+      type: 'placeValue';
+      hundreds: number;
+      tens: number;
+      ones: number;
+      hideDigits?: boolean;
+      alwaysShow: boolean;
+    }
+  | {
+      type: 'numberLine';
+      min: number;
+      max: number;
+      step: number;
+      target: number;
+      hideTargetLabel?: boolean;
+      jumps?: { from: number; to: number; label: string }[];
+      alwaysShow: boolean;
+    }
+  | {
+      type: 'hundredArray';
+      rows: number;
+      cols: number;
+      remainder?: number;
+      alwaysShow: boolean;
+    }
+  | {
+      type: 'swissMoneyMixed';
+      items: { value: number; unit: 'Fr.' | 'Rp.'; kind: 'note' | 'coin' }[];
+      priceTag?: LocalizedString;
+      alwaysShow: boolean;
+    }
+  | {
+      type: 'analogClock';
+      hours: number;
+      minutes: number;
+      endHours?: number;
+      endMinutes?: number;
+      caption?: LocalizedString;
+      alwaysShow: boolean;
+    }
+  | {
+      type: 'numberPyramid';
+      /** [bottom0, bottom1, bottom2, mid0, mid1, top] */
+      cells: [string, string, string, string, string, string];
+      missingIndex: number;
+      alwaysShow: boolean;
+    }
+  | {
+      type: 'geometryVisual';
+      variant: 'solid';
+      solid: SolidKind;
+      alwaysShow: boolean;
+    }
+  | {
+      type: 'geometryVisual';
+      variant: 'symmetry';
+      shape: SymmetryShapeKind;
+      axesCount: number;
+      showAxesOnHint?: boolean;
+      alwaysShow: boolean;
+    }
+  | {
+      type: 'geometryVisual';
+      variant: 'dice';
+      top: number;
+      front: number;
+      right: number;
+      alwaysShow: boolean;
+    }
+  | {
+      type: 'geometryVisual';
+      variant: 'cubeBuilding';
+      /** 2D grid of stack heights [row][col] */
+      stacks: number[][];
+      alwaysShow: boolean;
+    }
+  | {
+      type: 'barChart';
+      title: LocalizedString;
+      bars: { label: LocalizedString; value: number; color: string }[];
+      maxY: number;
+      stepY: number;
+      alwaysShow: boolean;
+    }
+  | {
+      type: 'strategySteps';
+      title: LocalizedString;
+      steps: LocalizedString[];
+      alwaysShow: boolean;
     };
+
+export type ProblemInputType = 'number' | 'compare' | 'quotientRemainder' | 'choice';
 
 export interface Problem {
   id: string;
-  category: CategoryKey;
+  moduleId: ModuleId;
+  subject: SubjectId;
+  grade: GradeId;
+  category: TopicKey;
   difficulty: Difficulty;
-  promptKey: PromptKey;
-  inputType: 'number' | 'compare';
-  displayEquation: string;
+  inputType: ProblemInputType;
+  prompt: LocalizedString;
+  storyText?: LocalizedString;
+  displayEquation?: string | LocalizedString;
   questionText: string;
   correctAnswer: string;
-  unitSuffix?: 'Fr.' | 'Rp.';
-  halfOfValue?: number;
+  expectedAnswerDisplay?: LocalizedString;
+  expectedQuotient?: number;
+  expectedRemainder?: number;
+  choices?: ChoiceOption[];
+  maxDigits?: number;
+  unitSuffix?: string;
   leftLabel?: string;
   rightLabel?: string;
   visual: VisualAid;

@@ -1,7 +1,7 @@
 {
-  "name": "Mathe-Fuchs 1. Klasse",
+  "name": "Mathe-Fuchs • Lehrplan 21",
   "short_name": "Mathe-Fuchs",
-  "description": "Spielerisch rechnen lernen für die 1. Klasse (Lehrplan 21).",
+  "description": "Spielerisch Mathe üben für die 1. und 3. Klasse (Lehrplan 21).",
   "start_url": "/",
   "display": "standalone",
   "orientation": "portrait-primary",
