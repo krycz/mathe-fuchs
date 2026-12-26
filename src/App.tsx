@@ -8,12 +8,11 @@ import {
   query,
   runTransaction,
   serverTimestamp,
-  setDoc,
   updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { ExternalLink, LogIn } from 'lucide-react';
+import { ExternalLink, LogIn, RotateCw } from 'lucide-react';
 import { Header } from './components/Header';
 import { ParentPanel } from './components/ParentPanel';
 import { PracticeView } from './components/PracticeView';
@@ -39,11 +38,11 @@ import {
   type Problem,
 } from './types';
 
-function makeGuestChild(): ChildProfile {
+function makeGuestChild(name: string): ChildProfile {
   return {
     id: 'preview-child',
     ownerId: '',
-    name: 'Luca',
+    name,
     avatar: '🦊',
     stars: 0,
     streak: 0,
@@ -58,9 +57,19 @@ function makeGuestChild(): ChildProfile {
   };
 }
 
+interface PendingAttemptPayload {
+  attemptId: string;
+  problem: Problem;
+  firstTry: boolean;
+  attemptsCount: number;
+  durationSec: number;
+  hintUsed: boolean;
+}
+
 export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
+  const [familyLoaded, setFamilyLoaded] = useState(false);
   const [lang, setLang] = useState<Language>('de');
   const [mode, setMode] = useState<'practice' | 'parent'>('practice');
   const [childrenList, setChildrenList] = useState<ChildProfile[]>([]);
@@ -69,14 +78,19 @@ export function App() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [needsExternalBrowser, setNeedsExternalBrowser] = useState(false);
+  const [failedSave, setFailedSave] = useState<{
+    uid: string;
+    targetChildId: string;
+    payload: PendingAttemptPayload;
+  } | null>(null);
+
+  const t = TRANSLATIONS[lang];
 
   // Guest preview profile (strictly read-only in UI until user signs in on save)
-  const guestChild = useMemo(() => makeGuestChild(), []);
+  const guestChild = useMemo(() => makeGuestChild(t.defaultChildName), [t.defaultChildName]);
   const activeChildren = user && childrenList.length > 0 ? childrenList : [guestChild];
   const selectedChild =
     activeChildren.find((c) => c.id === selectedChildId) ?? activeChildren[0];
-
-  const t = TRANSLATIONS[lang];
 
   // Current exercise state
   const [problem, setProblem] = useState<Problem>(() =>
@@ -90,17 +104,10 @@ export function App() {
   const [submitting, setSubmitting] = useState(false);
   const startTimeRef = useRef<number>(Date.now());
   const seededUidRef = useRef<string | null>(null);
-  const familyExistsRef = useRef<boolean>(false);
   const langRef = useRef<Language>(lang);
   langRef.current = lang;
 
-  const pendingSaveRef = useRef<{
-    problem: Problem;
-    firstTry: boolean;
-    attemptsCount: number;
-    durationSec: number;
-    hintUsed: boolean;
-  } | null>(null);
+  const pendingSaveRef = useRef<PendingAttemptPayload | null>(null);
 
   const exerciseContextKey = `${selectedChild.id}:${JSON.stringify(selectedChild.settings)}`;
   const lastExerciseContextRef = useRef<string>(exerciseContextKey);
@@ -148,13 +155,14 @@ export function App() {
       cleanupListeners();
       setUser(nextUser);
       setAuthReady(true);
+      setFamilyLoaded(false);
 
       if (!nextUser) {
         setChildrenList([]);
         setAttempts([]);
         setSelectedChildId('');
+        setFailedSave(null);
         seededUidRef.current = null;
-        familyExistsRef.current = false;
         return;
       }
 
@@ -164,7 +172,6 @@ export function App() {
       unsubFamily = onSnapshot(
         doc(db, 'families', uid),
         (snap) => {
-          familyExistsRef.current = snap.exists();
           if (snap.exists()) {
             const data = snap.data();
             if (data.lang === 'de' || data.lang === 'en') {
@@ -174,8 +181,10 @@ export function App() {
               setSelectedChildId(data.selectedChildId);
             }
           }
+          setFamilyLoaded(true);
         },
         (err) => {
+          setFamilyLoaded(true);
           setErrorBanner(err.message);
           handleFirestoreError(err, OperationType.GET, `families/${uid}`);
         }
@@ -195,7 +204,7 @@ export function App() {
               return {
                 id: d.id,
                 ownerId: String(data.ownerId ?? uid),
-                name: String(data.name ?? 'Luca'),
+                name: String(data.name ?? 'Kind 1'),
                 avatar: String(data.avatar ?? '🦊'),
                 stars: Number(data.stars ?? 0),
                 streak: Number(data.streak ?? 0),
@@ -240,7 +249,7 @@ export function App() {
                   if (!childSnap.exists()) {
                     tx.set(childRef, {
                       ownerId: uid,
-                      name: 'Luca',
+                      name: langRef.current === 'en' ? 'Child 1' : 'Kind 1',
                       avatar: '🦊',
                       stars: 0,
                       streak: 0,
@@ -269,7 +278,6 @@ export function App() {
                     });
                   }
                 });
-                familyExistsRef.current = true;
                 setSelectedChildId(defaultChildId);
               } catch (err) {
                 setErrorBanner(err instanceof Error ? err.message : String(err));
@@ -358,25 +366,28 @@ export function App() {
 
   const upsertFamilyPrefs = useCallback(
     async (uid: string, patch: { lang?: Language; selectedChildId?: string }) => {
-      if (familyExistsRef.current) {
-        await updateDoc(doc(db, 'families', uid), {
-          ...patch,
-          updatedAt: serverTimestamp(),
-        });
-      } else {
-        await setDoc(doc(db, 'families', uid), {
-          uid,
-          lang: patch.lang ?? lang,
-          selectedChildId:
-            patch.selectedChildId ??
-            (selectedChildId && selectedChildId !== 'preview-child' ? selectedChildId : ''),
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
-        familyExistsRef.current = true;
-      }
+      await runTransaction(db, async (tx) => {
+        const famRef = doc(db, 'families', uid);
+        const famSnap = await tx.get(famRef);
+        if (famSnap.exists()) {
+          tx.update(famRef, {
+            ...patch,
+            updatedAt: serverTimestamp(),
+          });
+        } else {
+          tx.set(famRef, {
+            uid,
+            lang: patch.lang ?? langRef.current,
+            selectedChildId:
+              patch.selectedChildId ??
+              (selectedChildId && selectedChildId !== 'preview-child' ? selectedChildId : ''),
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      });
     },
-    [lang, selectedChildId]
+    [selectedChildId]
   );
 
   const handleToggleLang = async () => {
@@ -409,9 +420,9 @@ export function App() {
     }
   };
 
-  const handleAddChild = async (name: string, avatar: string) => {
+  const handleAddChild = async (name: string, avatar: string): Promise<boolean> => {
     const currentUser = await ensureSignedIn();
-    if (!currentUser) return;
+    if (!currentUser) return false;
     setIsSyncing(true);
     setErrorBanner(null);
     try {
@@ -433,6 +444,7 @@ export function App() {
       await upsertFamilyPrefs(currentUser.uid, { selectedChildId: ref.id });
       setSelectedChildId(ref.id);
       startNewProblem(DEFAULT_CHILD_SETTINGS);
+      return true;
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : String(err));
       handleFirestoreError(err, OperationType.CREATE, 'children');
@@ -505,9 +517,6 @@ export function App() {
         settings,
         updatedAt: serverTimestamp(),
       });
-      if (childId === selectedChild.id) {
-        startNewProblem(settings);
-      }
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : String(err));
       handleFirestoreError(err, OperationType.UPDATE, `children/${childId}`);
@@ -579,18 +588,18 @@ export function App() {
     async (
       uid: string,
       targetChildId: string,
-      payload: {
-        problem: Problem;
-        firstTry: boolean;
-        attemptsCount: number;
-        durationSec: number;
-        hintUsed: boolean;
-      }
+      payload: PendingAttemptPayload
     ) => {
       setSubmitting(true);
       setIsSyncing(true);
       try {
         await runTransaction(db, async (tx) => {
+          const attemptRef = doc(db, 'attempts', payload.attemptId);
+          const existingAttempt = await tx.get(attemptRef);
+          if (existingAttempt.exists()) {
+            return;
+          }
+
           const childRef = doc(db, 'children', targetChildId);
           const childSnap = await tx.get(childRef);
           if (!childSnap.exists()) {
@@ -600,7 +609,7 @@ export function App() {
           const currentStars = Number(data.stars ?? 0);
           const currentStreak = Number(data.streak ?? 0);
           const currentBestStreak = Number(data.bestStreak ?? 0);
-          const childName = String(data.name ?? 'Luca');
+          const childName = String(data.name ?? 'Kind 1');
 
           const nextStars = currentStars + 1;
           const nextStreak = payload.firstTry ? currentStreak + 1 : 0;
@@ -613,7 +622,6 @@ export function App() {
             updatedAt: serverTimestamp(),
           });
 
-          const attemptRef = doc(collection(db, 'attempts'));
           tx.set(attemptRef, {
             ownerId: uid,
             childId: targetChildId,
@@ -629,9 +637,11 @@ export function App() {
             createdAt: serverTimestamp(),
           });
         });
+        setFailedSave(null);
+        setErrorBanner(null);
       } catch (err) {
+        setFailedSave({ uid, targetChildId, payload });
         setErrorBanner(err instanceof Error ? err.message : String(err));
-        handleFirestoreError(err, OperationType.CREATE, 'attempts');
       } finally {
         setSubmitting(false);
         setIsSyncing(false);
@@ -640,9 +650,9 @@ export function App() {
     []
   );
 
-  // Resume saving a guest's completed problem once auth & child profile resolve
+  // Resume saving a guest's completed problem once auth, family preferences, and child profile resolve
   useEffect(() => {
-    if (!user || childrenList.length === 0 || !pendingSaveRef.current) return;
+    if (!user || !familyLoaded || childrenList.length === 0 || !pendingSaveRef.current) return;
     const pending = pendingSaveRef.current;
     pendingSaveRef.current = null;
     const targetChild =
@@ -650,7 +660,7 @@ export function App() {
     if (targetChild) {
       void commitSolvedAttempt(user.uid, targetChild.id, pending);
     }
-  }, [user, childrenList, selectedChildId, commitSolvedAttempt]);
+  }, [user, familyLoaded, childrenList, selectedChildId, commitSolvedAttempt]);
 
   const handleSubmitAnswer = useCallback(
     async (overrideValue?: string) => {
@@ -693,7 +703,8 @@ export function App() {
         0.1,
         Math.min(3600, Math.round(((Date.now() - startTimeRef.current) / 1000) * 10) / 10)
       );
-      const payload = {
+      const payload: PendingAttemptPayload = {
+        attemptId: doc(collection(db, 'attempts')).id,
         problem,
         firstTry,
         attemptsCount: nextAttempts,
@@ -802,13 +813,31 @@ export function App() {
             className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-900"
           >
             <span className="min-w-0 flex-1 break-words">{errorBanner}</span>
-            <button
-              type="button"
-              onClick={() => setErrorBanner(null)}
-              className="rounded-lg bg-rose-200 px-2 py-1 text-[11px] font-bold text-rose-900"
-            >
-              OK
-            </button>
+            <div className="flex items-center gap-2">
+              {failedSave && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    void commitSolvedAttempt(
+                      failedSave.uid,
+                      failedSave.targetChildId,
+                      failedSave.payload
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700"
+                >
+                  <RotateCw className="h-3 w-3" />
+                  <span>{t.retrySave}</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setErrorBanner(null)}
+                className="rounded-lg bg-rose-200 px-2 py-1 text-[11px] font-bold text-rose-900"
+              >
+                OK
+              </button>
+            </div>
           </div>
         </div>
       )}

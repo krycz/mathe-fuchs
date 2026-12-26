@@ -29,7 +29,7 @@ interface ParentPanelProps {
   attempts: AttemptLog[];
   onSelectChild: (childId: string) => void;
   onUpdateChildSettings: (childId: string, settings: ChildSettings) => Promise<void>;
-  onAddChild: (name: string, avatar: string) => Promise<void>;
+  onAddChild: (name: string, avatar: string) => Promise<boolean>;
   onRenameChild: (childId: string, name: string, avatar: string) => Promise<void>;
   onDeleteChild: (childId: string) => Promise<void>;
   onClearHistory: (childId: string | 'all') => Promise<void>;
@@ -145,8 +145,10 @@ export function ParentPanel({
     if (!cleaned || addingChild) return;
     setAddingChild(true);
     try {
-      await onAddChild(cleaned, newAvatar);
-      setNewName('');
+      const ok = await onAddChild(cleaned, newAvatar);
+      if (ok) {
+        setNewName('');
+      }
     } finally {
       setAddingChild(false);
     }
@@ -406,6 +408,8 @@ export function ParentPanel({
                             value={editName}
                             onChange={(e) => setEditName(e.target.value)}
                             maxLength={40}
+                            aria-label={t.rename}
+                            placeholder={t.childNamePlaceholder}
                             className="min-w-0 flex-1 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-sm font-bold"
                           />
                           <button
@@ -543,6 +547,7 @@ export function ParentPanel({
           <section className="flex flex-wrap items-center justify-between gap-2 rounded-3xl border-2 border-amber-200 bg-white p-4 shadow-xs">
             <select
               value={filterChildId}
+              aria-label={t.progressFilterAria}
               onChange={(e) => {
                 setFilterChildId(e.target.value);
                 setConfirmClear(false);

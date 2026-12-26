@@ -49,8 +49,14 @@ export function PracticeView({
       const target = e.target as HTMLElement | null;
       if (
         target &&
-        target.closest('button, a, input, textarea, select, [role="button"]')
+        (target.closest('input, textarea, select') || target.isContentEditable)
       ) {
+        return;
+      }
+      const isInteractiveTrigger = Boolean(
+        target?.closest('button, a, [role="button"]')
+      );
+      if (isInteractiveTrigger && (e.key === 'Enter' || e.key === ' ')) {
         return;
       }
       if (isSuccess) {

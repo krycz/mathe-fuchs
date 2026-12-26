@@ -147,7 +147,10 @@ service cloud.firestore {
     }
 
     match /children/{childId} {
-      allow get, list, delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow get: if isAuthenticated()
+        && ((resource == null && childId == 'default-' + request.auth.uid)
+          || (resource != null && resource.data.ownerId == request.auth.uid));
+      allow list, delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
         && isValidChild(request.resource.data);
@@ -158,7 +161,8 @@ service cloud.firestore {
     }
 
     match /attempts/{attemptId} {
-      allow get, list, delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
+      allow get: if isAuthenticated() && (resource == null || resource.data.ownerId == request.auth.uid);
+      allow list, delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
         && isValidAttempt(request.resource.data)

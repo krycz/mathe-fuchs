@@ -15,7 +15,7 @@ interface HeaderProps {
   onToggleLang: () => void;
   onToggleMode: () => void;
   onSelectChild: (childId: string) => void;
-  onAddChild: (name: string, avatar: string) => Promise<void>;
+  onAddChild: (name: string, avatar: string) => Promise<boolean>;
   onSignIn: () => void;
   onSignOut: () => void;
 }
@@ -45,9 +45,11 @@ export function Header({
     if (!cleaned || adding) return;
     setAdding(true);
     try {
-      await onAddChild(cleaned, newAvatar);
-      setNewName('');
-      setShowAddForm(false);
+      const ok = await onAddChild(cleaned, newAvatar);
+      if (ok) {
+        setNewName('');
+        setShowAddForm(false);
+      }
     } finally {
       setAdding(false);
     }

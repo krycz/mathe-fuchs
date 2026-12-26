@@ -81,6 +81,8 @@ export interface TranslationPack {
     progress: string;
   };
   progressFilterAll: string;
+  progressFilterAria: string;
+  retrySave: string;
   kpiSolved: string;
   kpiFirstTry: string;
   kpiAvgTime: string;
@@ -236,6 +238,8 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       progress: 'Lernfortschritt',
     },
     progressFilterAll: 'Alle Kinder',
+    progressFilterAria: 'Fortschritt nach Kind filtern',
+    retrySave: 'Erneut speichern',
     kpiSolved: 'Gelöst',
     kpiFirstTry: '1. Versuch',
     kpiAvgTime: 'Ø Zeit',
@@ -255,7 +259,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     retryBadge: 'Nach Tipp',
     hintUsedBadge: 'Tipp genutzt',
     secondsShort: (s) => `${s.toFixed(1)} s`,
-    defaultChildName: 'Luca',
+    defaultChildName: 'Kind 1',
     retryQuestionWarning: 'Wähle zuerst eine Antwort.',
   },
   en: {
@@ -389,6 +393,8 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
       progress: 'Progress Analytics',
     },
     progressFilterAll: 'All children',
+    progressFilterAria: 'Filter progress by child',
+    retrySave: 'Retry save',
     kpiSolved: 'Solved',
     kpiFirstTry: '1st Try',
     kpiAvgTime: 'Avg Time',
@@ -408,7 +414,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     retryBadge: 'After hint',
     hintUsedBadge: 'Hint used',
     secondsShort: (s) => `${s.toFixed(1)} s`,
-    defaultChildName: 'Luca',
+    defaultChildName: 'Child 1',
     retryQuestionWarning: 'Enter an answer first.',
   },
 };
