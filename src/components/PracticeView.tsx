@@ -27,7 +27,7 @@ interface PracticeViewProps {
 }
 
 const EQ_PILL = 'rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-4 py-2 text-2xl font-black text-slate-900 sm:text-4xl';
-const ANSWER_BOX = 'inline-flex items-center justify-center rounded-2xl border-[3px] px-3 py-2 font-black transition sm:border-4 sm:text-4xl';
+const ANSWER_BOX = 'inline-flex items-center justify-center rounded-2xl border-[3px] py-2 font-black transition sm:border-4 sm:text-4xl';
 
 export function PracticeView({
   lang,
@@ -155,7 +155,7 @@ export function PracticeView({
       return (
         <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
           <span className={EQ_PILL}>{problem.leftLabel}</span>
-          <span className={`${ANSWER_BOX} min-w-[60px] text-3xl sm:min-w-[72px] ${answerBoxClass()}`}>
+          <span className={`${ANSWER_BOX} min-w-[60px] px-3 text-3xl sm:min-w-[72px] ${answerBoxClass()}`}>
             {userInput || '?'}
           </span>
           <span className={EQ_PILL}>{problem.rightLabel}</span>
@@ -179,7 +179,7 @@ export function PracticeView({
                 onClick={() => !isSuccess && onSelectSlot(slot)}
                 aria-label={label}
                 aria-pressed={activeSlot === slot}
-                className={`${ANSWER_BOX} ${minW} text-2xl ${answerBoxClass(activeSlot === slot)}`}
+                className={`${ANSWER_BOX} ${minW} px-3 text-2xl ${answerBoxClass(activeSlot === slot)}`}
               >
                 {val || '?'}
               </button>
@@ -194,7 +194,7 @@ export function PracticeView({
       return (
         <div className="flex flex-wrap items-center justify-center gap-2 text-2xl font-black text-slate-900 sm:gap-3 sm:text-4xl">
           {before.trim() && <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-3 py-2">{before.trim()}</span>}
-          <span className={`${ANSWER_BOX} min-w-[68px] text-3xl sm:min-w-[84px] ${answerBoxClass()}`}>
+          <span className={`${ANSWER_BOX} min-w-[68px] px-3 text-3xl sm:min-w-[84px] ${answerBoxClass()}`}>
             {userInput || '?'}
           </span>
           {after.trim() && <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-3 py-2">{after.trim()}</span>}

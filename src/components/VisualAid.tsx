@@ -19,26 +19,39 @@ type Seg = [number, number, number, number];
 
 function VisualCard({
   className,
+  paddingClass = 'p-3',
   title,
   titleClassName,
+  uppercaseTitle = true,
+  headerAlign,
   headerRight,
   children,
 }: {
   className: string;
+  paddingClass?: string;
   title?: string;
   titleClassName?: string;
+  uppercaseTitle?: boolean;
+  headerAlign?: 'center' | 'between';
   headerRight?: ReactNode;
   children: ReactNode;
 }) {
+  const isBetween = headerAlign === 'between' || headerRight !== undefined;
   return (
-    <div className={`mx-auto w-full rounded-2xl border-2 p-3 shadow-sm ${className}`}>
+    <div className={`mx-auto w-full rounded-2xl border-2 shadow-sm ${paddingClass} ${className}`}>
       {title && (
         <div
-          className={`mb-2 flex items-center text-[11px] font-bold tracking-wide uppercase ${
-            headerRight ? 'justify-between gap-2' : 'justify-center text-center'
-          } ${titleClassName ?? ''}`}
+          className={`mb-2 flex items-center ${
+            isBetween ? 'justify-between gap-2' : 'justify-center text-center'
+          }`}
         >
-          <span>{title}</span>
+          <span
+            className={`${
+              uppercaseTitle ? 'text-[11px] font-bold tracking-wide uppercase' : ''
+            } ${titleClassName ?? ''}`}
+          >
+            {title}
+          </span>
           {headerRight}
         </div>
       )}
@@ -357,15 +370,17 @@ export function VisualAid({ visual, showSecondary, lang, t }: VisualAidProps) {
 
     return (
       <VisualCard
-        className="max-w-[340px] border-amber-200 bg-white/95 p-2.5 sm:max-w-[420px] sm:p-3.5"
+        className="max-w-[340px] border-amber-200 bg-white/95 sm:max-w-[420px]"
+        paddingClass="p-2.5 sm:p-3.5"
         title={t.twentyFrameLabel}
         titleClassName="text-amber-700"
+        headerAlign="between"
         headerRight={
           helperDots.length > 0 && (
             <button
               type="button"
               onClick={() => setHelperDots([])}
-              className="rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-bold normal-case text-amber-800 hover:bg-amber-200"
+              className="rounded-lg bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-800 hover:bg-amber-200"
             >
               {t.clearTapDots}
             </button>
@@ -633,6 +648,7 @@ export function VisualAid({ visual, showSecondary, lang, t }: VisualAidProps) {
         className="max-w-[290px] border-violet-200 bg-white sm:max-w-[330px]"
         title={t.hundredArrayLabel}
         titleClassName="text-violet-800"
+        headerAlign="between"
         headerRight={
           showSecondary && (
             <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-black text-violet-900">
@@ -755,7 +771,13 @@ export function VisualAid({ visual, showSecondary, lang, t }: VisualAidProps) {
     const ticks: number[] = [];
     for (let y = visual.maxY; y >= 0; y -= visual.stepY) ticks.push(y);
     return (
-      <VisualCard className="max-w-[420px] border-indigo-200 bg-white p-3.5" title={visual.title[lang]} titleClassName="text-xs font-extrabold normal-case text-indigo-900">
+      <VisualCard
+        className="max-w-[420px] border-indigo-200 bg-white"
+        paddingClass="p-3.5"
+        title={visual.title[lang]}
+        titleClassName="text-xs font-extrabold text-indigo-900"
+        uppercaseTitle={false}
+      >
         <div className="relative flex h-36 gap-2 pl-7">
           <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
             {ticks.map((tick) => (

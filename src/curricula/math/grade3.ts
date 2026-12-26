@@ -414,7 +414,7 @@ function generatePlaceValue(diff: Difficulty): Problem {
         `Links: ${leftLabel} = ${leftVal} (${hundreds} H, ${tens} Z, ${ones} E)`,
         `Left: ${leftLabel} = ${leftVal} (${hundreds} H, ${tens} T, ${ones} O)`
       ),
-      bi(`Rechts: ${rightVal} = ${rightVal}`, `Right: ${rightVal} = ${rightVal}`),
+      bi(`Rechts: ${rightVal}`, `Right: ${rightVal}`),
     ])
   );
 }
@@ -778,18 +778,18 @@ const UNIT_CONVERSIONS: {
   big: string;
   small: string;
   factor: number;
-  maxBig: number;
+  maxBig: [number, number];
   rule: LocalizedString;
   parts: number[];
   diff1: boolean;
   diff2: boolean;
-  subValues?: number[] | [number, number];
+  pickSub?: () => number;
 }[] = [
-  { big: 'm', small: 'cm', factor: 100, maxBig: 8, rule: bi('1 m = 100 cm'), parts: [5, 15, 25, 40, 65, 80], diff1: true, diff2: true, subValues: [15, 85] },
-  { big: 'cm', small: 'mm', factor: 10, maxBig: 9, rule: bi('1 cm = 10 mm'), parts: [], diff1: true, diff2: false },
-  { big: 'l', small: 'dl', factor: 10, maxBig: 6, rule: bi('1 Liter (l) = 10 Deziliter (dl)', '1 liter (l) = 10 deciliters (dl)'), parts: [1, 2, 3, 4, 5, 6, 7, 8, 9], diff1: true, diff2: true },
-  { big: 'kg', small: 'g', factor: 1000, maxBig: 4, rule: bi("1 kg = 1'000 g", '1 kg = 1,000 g'), parts: [50, 200, 350, 500, 750], diff1: true, diff2: true, subValues: [150, 250, 350, 400, 650, 750] },
-  { big: 'km', small: 'm', factor: 1000, maxBig: 4, rule: bi("1 km = 1'000 m", '1 km = 1,000 m'), parts: [50, 120, 250, 400, 750], diff1: false, diff2: true },
+  { big: 'm', small: 'cm', factor: 100, maxBig: [9, 8], rule: bi('1 m = 100 cm'), parts: [5, 15, 25, 40, 65, 80], diff1: true, diff2: true, pickSub: () => randInt(15, 85) },
+  { big: 'cm', small: 'mm', factor: 10, maxBig: [9, 9], rule: bi('1 cm = 10 mm'), parts: [], diff1: true, diff2: false },
+  { big: 'l', small: 'dl', factor: 10, maxBig: [9, 6], rule: bi('1 Liter (l) = 10 Deziliter (dl)', '1 liter (l) = 10 deciliters (dl)'), parts: [1, 2, 3, 4, 5, 6, 7, 8, 9], diff1: true, diff2: true },
+  { big: 'kg', small: 'g', factor: 1000, maxBig: [5, 4], rule: bi("1 kg = 1'000 g", '1 kg = 1,000 g'), parts: [50, 200, 350, 500, 750], diff1: true, diff2: true, pickSub: () => pickRandom([150, 250, 350, 400, 650, 750]) },
+  { big: 'km', small: 'm', factor: 1000, maxBig: [4, 4], rule: bi("1 km = 1'000 m", '1 km = 1,000 m'), parts: [50, 120, 250, 400, 750], diff1: false, diff2: true },
 ];
 
 function generateMeasures(diff: Difficulty): Problem {
@@ -864,8 +864,9 @@ function generateMeasures(diff: Difficulty): Problem {
       const kg = randInt(1, 3);
       const g = pickRandom([50, 80, 200, 250, 500, 750]);
       const left = kg * 1000 + g;
-      const right = Math.min(5000, pickRandom([left, kg * 1000 + g * 10, left + 100]));
-      spec = { left, right: right === 5000 ? left - 50 : right, leftLabel: `${kg} kg ${g} g`, rightLabel: `${formatChNumber(right === 5000 ? left - 50 : right, 'de')} g`, unit: 'g', rule: bi("1 kg = 1'000 g", '1 kg = 1,000 g') };
+      let right = pickRandom([left, kg * 1000 + g * 10, left + 100]);
+      if (right > 5000) right = left - 50;
+      spec = { left, right, leftLabel: `${kg} kg ${g} g`, rightLabel: `${formatChNumber(right, 'de')} g`, unit: 'g', rule: bi("1 kg = 1'000 g", '1 kg = 1,000 g') };
     } else if (kind === 'length') {
       const m = randInt(1, 5);
       const cm = pickRandom([5, 8, 25, 40, 60]);
@@ -914,8 +915,8 @@ function generateMeasures(diff: Difficulty): Problem {
   let step: LocalizedString;
 
   if (useSub) {
-    const u = pickRandom(pool.filter((x) => x.subValues));
-    const sub = u.subValues!.length === 2 ? randInt(u.subValues![0], u.subValues![1]) : pickRandom(u.subValues!);
+    const u = pickRandom(pool.filter((x) => x.pickSub));
+    const sub = u.pickSub!();
     ans = u.factor - sub;
     eq = `1 ${u.big} − ${sub} ${u.small} = ?`;
     unit = u.small;
@@ -926,7 +927,7 @@ function generateMeasures(diff: Difficulty): Problem {
     );
   } else {
     const u = pickRandom(pool);
-    const bigVal = randInt(1, diff === 1 && u.big === 'kg' ? 5 : u.maxBig);
+    const bigVal = randInt(1, u.maxBig[diff === 1 ? 0 : 1]);
     const part = diff === 1 ? 0 : pickRandom(u.parts);
     ans = bigVal * u.factor + part;
     eq = part ? `${bigVal} ${u.big} ${part} ${u.small} = ?` : `${bigVal} ${u.big} = ?`;
