@@ -85,6 +85,8 @@ export interface TranslationPack {
   checkBtn: string;
   nextBtn: string;
   greatJob: string[];
+  /** Avatar-specific praise (keyed by avatar emoji), mixed into the greatJob pool. */
+  avatarPraise: Record<string, string>;
   firstTryBonus: string;
   secondTryStar: string;
   tabs: {
@@ -204,12 +206,23 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     checkBtn: 'Prüfen',
     nextBtn: 'Nächste Aufgabe',
     greatJob: [
-      'Super gemacht, schlauer Fuchs!',
       'Spitze! Richtig gerechnet!',
       'Fantastisch! Weiter so!',
       'Genau richtig! Du bist ein Mathe-Profi!',
       'Bravo! Toll gelöst!',
     ],
+    avatarPraise: {
+      '🦊': 'Super gemacht, schlauer Fuchs!',
+      '🐻': 'Super gemacht, schlauer Bär!',
+      '🐰': 'Super gemacht, schlaues Häschen!',
+      '🐼': 'Super gemacht, schlauer Panda!',
+      '🦁': 'Super gemacht, schlauer Löwe!',
+      '🐸': 'Super gemacht, schlauer Frosch!',
+      '🐨': 'Super gemacht, schlauer Koala!',
+      '🦄': 'Super gemacht, schlaues Einhorn!',
+      '🐧': 'Super gemacht, schlauer Pinguin!',
+      '🐱': 'Super gemacht, schlaues Kätzchen!',
+    },
     firstTryBonus: '+1 Stern (1. Versuch!)',
     secondTryStar: '+1 Stern (Gelöst!)',
     tabs: {
@@ -330,12 +343,23 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     checkBtn: 'Check',
     nextBtn: 'Next Problem',
     greatJob: [
-      'Awesome job, clever fox!',
       'Spot on! Great math!',
       'Fantastic! Keep going!',
       'Exactly right! You are a math star!',
       'Bravo! Well solved!',
     ],
+    avatarPraise: {
+      '🦊': 'Awesome job, clever fox!',
+      '🐻': 'Awesome job, clever bear!',
+      '🐰': 'Awesome job, clever bunny!',
+      '🐼': 'Awesome job, clever panda!',
+      '🦁': 'Awesome job, clever lion!',
+      '🐸': 'Awesome job, clever frog!',
+      '🐨': 'Awesome job, clever koala!',
+      '🦄': 'Awesome job, clever unicorn!',
+      '🐧': 'Awesome job, clever penguin!',
+      '🐱': 'Awesome job, clever kitty!',
+    },
     firstTryBonus: '+1 Star (1st Try!)',
     secondTryStar: '+1 Star (Solved!)',
     tabs: {

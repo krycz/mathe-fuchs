@@ -939,7 +939,9 @@ export function App() {
       }
 
       const firstTry = nextAttempts === 1;
-      const praise = t.greatJob[Math.floor(Math.random() * t.greatJob.length)];
+      const avatarLine = t.avatarPraise[selectedChild.avatar];
+      const praisePool = avatarLine ? [avatarLine, ...t.greatJob] : t.greatJob;
+      const praise = praisePool[Math.floor(Math.random() * praisePool.length)];
       setFeedback({
         type: 'success',
         message: praise,
@@ -993,6 +995,7 @@ export function App() {
       lang,
       problem,
       secondaryInput,
+      selectedChild.avatar,
       selectedChild.id,
       selectedChildId,
       submitting,
