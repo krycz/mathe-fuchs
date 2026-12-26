@@ -66,6 +66,12 @@ interface PendingAttemptPayload {
   hintUsed: boolean;
 }
 
+interface FailedSaveItem {
+  uid: string;
+  targetChildId: string;
+  payload: PendingAttemptPayload;
+}
+
 export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -78,11 +84,7 @@ export function App() {
   const [isSyncing, setIsSyncing] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
   const [needsExternalBrowser, setNeedsExternalBrowser] = useState(false);
-  const [failedSave, setFailedSave] = useState<{
-    uid: string;
-    targetChildId: string;
-    payload: PendingAttemptPayload;
-  } | null>(null);
+  const [failedSaves, setFailedSaves] = useState<Record<string, FailedSaveItem>>({});
 
   const t = TRANSLATIONS[lang];
 
@@ -104,6 +106,9 @@ export function App() {
   const [submitting, setSubmitting] = useState(false);
   const startTimeRef = useRef<number>(Date.now());
   const seededUidRef = useRef<string | null>(null);
+  const lastUidRef = useRef<string | null>(null);
+  const saveQueueRef = useRef<Record<string, Promise<void>>>({});
+  const activeSavesCountRef = useRef<number>(0);
   const langRef = useRef<Language>(lang);
   langRef.current = lang;
 
@@ -153,16 +158,22 @@ export function App() {
 
     const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
       cleanupListeners();
+      const nextUid = nextUser?.uid ?? null;
+      if (lastUidRef.current !== nextUid) {
+        lastUidRef.current = nextUid;
+        setChildrenList([]);
+        setAttempts([]);
+        setSelectedChildId('');
+        setFailedSaves({});
+        pendingSaveRef.current = null;
+        seededUidRef.current = null;
+        saveQueueRef.current = {};
+      }
       setUser(nextUser);
       setAuthReady(true);
       setFamilyLoaded(false);
 
       if (!nextUser) {
-        setChildrenList([]);
-        setAttempts([]);
-        setSelectedChildId('');
-        setFailedSave(null);
-        seededUidRef.current = null;
         return;
       }
 
@@ -590,62 +601,88 @@ export function App() {
       targetChildId: string,
       payload: PendingAttemptPayload
     ) => {
+      activeSavesCountRef.current += 1;
       setSubmitting(true);
       setIsSyncing(true);
-      try {
-        await runTransaction(db, async (tx) => {
-          const attemptRef = doc(db, 'attempts', payload.attemptId);
-          const existingAttempt = await tx.get(attemptRef);
-          if (existingAttempt.exists()) {
-            return;
+
+      const previous = saveQueueRef.current[targetChildId] ?? Promise.resolve();
+      const task = previous
+        .catch(() => undefined)
+        .then(async () => {
+          if (lastUidRef.current !== uid) return;
+          try {
+            await runTransaction(db, async (tx) => {
+              const attemptRef = doc(db, 'attempts', payload.attemptId);
+              const existingAttempt = await tx.get(attemptRef);
+              if (existingAttempt.exists()) {
+                return;
+              }
+
+              const childRef = doc(db, 'children', targetChildId);
+              const childSnap = await tx.get(childRef);
+              if (!childSnap.exists()) {
+                throw new Error('Child profile no longer exists.');
+              }
+              const data = childSnap.data();
+              const currentStars = Number(data.stars ?? 0);
+              const currentStreak = Number(data.streak ?? 0);
+              const currentBestStreak = Number(data.bestStreak ?? 0);
+              const childName = String(data.name ?? 'Kind 1');
+
+              const nextStars = currentStars + 1;
+              const nextStreak = payload.firstTry ? currentStreak + 1 : 0;
+              const nextBestStreak = Math.max(currentBestStreak, nextStreak);
+
+              tx.update(childRef, {
+                stars: nextStars,
+                streak: nextStreak,
+                bestStreak: nextBestStreak,
+                updatedAt: serverTimestamp(),
+              });
+
+              tx.set(attemptRef, {
+                ownerId: uid,
+                childId: targetChildId,
+                childName,
+                category: payload.problem.category,
+                difficulty: payload.problem.difficulty,
+                question: payload.problem.questionText,
+                expectedAnswer: payload.problem.correctAnswer,
+                firstTry: payload.firstTry,
+                attemptsCount: Math.min(100, payload.attemptsCount),
+                durationSec: payload.durationSec,
+                hintUsed: payload.hintUsed,
+                createdAt: serverTimestamp(),
+              });
+            });
+
+            if (lastUidRef.current === uid) {
+              setFailedSaves((prev) => {
+                if (!(payload.attemptId in prev)) return prev;
+                const next = { ...prev };
+                delete next[payload.attemptId];
+                return next;
+              });
+            }
+          } catch (err) {
+            if (lastUidRef.current === uid) {
+              setFailedSaves((prev) => ({
+                ...prev,
+                [payload.attemptId]: { uid, targetChildId, payload },
+              }));
+              setErrorBanner(err instanceof Error ? err.message : String(err));
+            }
+          } finally {
+            activeSavesCountRef.current = Math.max(0, activeSavesCountRef.current - 1);
+            if (activeSavesCountRef.current === 0) {
+              setIsSyncing(false);
+            }
+            setSubmitting(false);
           }
-
-          const childRef = doc(db, 'children', targetChildId);
-          const childSnap = await tx.get(childRef);
-          if (!childSnap.exists()) {
-            throw new Error('Child profile no longer exists.');
-          }
-          const data = childSnap.data();
-          const currentStars = Number(data.stars ?? 0);
-          const currentStreak = Number(data.streak ?? 0);
-          const currentBestStreak = Number(data.bestStreak ?? 0);
-          const childName = String(data.name ?? 'Kind 1');
-
-          const nextStars = currentStars + 1;
-          const nextStreak = payload.firstTry ? currentStreak + 1 : 0;
-          const nextBestStreak = Math.max(currentBestStreak, nextStreak);
-
-          tx.update(childRef, {
-            stars: nextStars,
-            streak: nextStreak,
-            bestStreak: nextBestStreak,
-            updatedAt: serverTimestamp(),
-          });
-
-          tx.set(attemptRef, {
-            ownerId: uid,
-            childId: targetChildId,
-            childName,
-            category: payload.problem.category,
-            difficulty: payload.problem.difficulty,
-            question: payload.problem.questionText,
-            expectedAnswer: payload.problem.correctAnswer,
-            firstTry: payload.firstTry,
-            attemptsCount: Math.min(100, payload.attemptsCount),
-            durationSec: payload.durationSec,
-            hintUsed: payload.hintUsed,
-            createdAt: serverTimestamp(),
-          });
         });
-        setFailedSave(null);
-        setErrorBanner(null);
-      } catch (err) {
-        setFailedSave({ uid, targetChildId, payload });
-        setErrorBanner(err instanceof Error ? err.message : String(err));
-      } finally {
-        setSubmitting(false);
-        setIsSyncing(false);
-      }
+
+      saveQueueRef.current[targetChildId] = task;
+      await task;
     },
     []
   );
@@ -805,7 +842,31 @@ export function App() {
         </div>
       )}
 
-      {/* Error banner */}
+      {/* Persistent retry banner for unsaved results */}
+      {Object.keys(failedSaves).length > 0 && (
+        <div className="mx-auto mt-3 w-full max-w-3xl px-3 sm:px-4">
+          <div
+            role="status"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950"
+          >
+            <span>{t.unsavedResults(Object.keys(failedSaves).length)}</span>
+            <button
+              type="button"
+              onClick={() => {
+                for (const item of Object.values(failedSaves)) {
+                  void commitSolvedAttempt(item.uid, item.targetChildId, item.payload);
+                }
+              }}
+              className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
+            >
+              <RotateCw className="h-3 w-3" />
+              <span>{t.retrySave}</span>
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Dismissible error banner */}
       {errorBanner && (
         <div className="mx-auto mt-3 w-full max-w-3xl px-3 sm:px-4">
           <div
@@ -813,31 +874,13 @@ export function App() {
             className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-900"
           >
             <span className="min-w-0 flex-1 break-words">{errorBanner}</span>
-            <div className="flex items-center gap-2">
-              {failedSave && (
-                <button
-                  type="button"
-                  onClick={() =>
-                    void commitSolvedAttempt(
-                      failedSave.uid,
-                      failedSave.targetChildId,
-                      failedSave.payload
-                    )
-                  }
-                  className="inline-flex items-center gap-1 rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700"
-                >
-                  <RotateCw className="h-3 w-3" />
-                  <span>{t.retrySave}</span>
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setErrorBanner(null)}
-                className="rounded-lg bg-rose-200 px-2 py-1 text-[11px] font-bold text-rose-900"
-              >
-                OK
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={() => setErrorBanner(null)}
+              className="rounded-lg bg-rose-200 px-2 py-1 text-[11px] font-bold text-rose-900"
+            >
+              OK
+            </button>
           </div>
         </div>
       )}

@@ -83,6 +83,7 @@ export interface TranslationPack {
   progressFilterAll: string;
   progressFilterAria: string;
   retrySave: string;
+  unsavedResults: (n: number) => string;
   kpiSolved: string;
   kpiFirstTry: string;
   kpiAvgTime: string;
@@ -240,6 +241,10 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     progressFilterAll: 'Alle Kinder',
     progressFilterAria: 'Fortschritt nach Kind filtern',
     retrySave: 'Erneut speichern',
+    unsavedResults: (n) =>
+      n === 1
+        ? '1 gelöstes Ergebnis konnte noch nicht gespeichert werden.'
+        : `${n} gelöste Ergebnisse konnten noch nicht gespeichert werden.`,
     kpiSolved: 'Gelöst',
     kpiFirstTry: '1. Versuch',
     kpiAvgTime: 'Ø Zeit',
@@ -395,6 +400,10 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     progressFilterAll: 'All children',
     progressFilterAria: 'Filter progress by child',
     retrySave: 'Retry save',
+    unsavedResults: (n) =>
+      n === 1
+        ? '1 solved result could not be saved yet.'
+        : `${n} solved results could not be saved yet.`,
     kpiSolved: 'Solved',
     kpiFirstTry: '1st Try',
     kpiAvgTime: 'Avg Time',

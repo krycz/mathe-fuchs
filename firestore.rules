@@ -153,6 +153,7 @@ service cloud.firestore {
       allow list, delete: if isAuthenticated() && resource.data.ownerId == request.auth.uid;
       allow create: if isAuthenticated()
         && request.resource.data.ownerId == request.auth.uid
+        && (!childId.matches('^default-.*') || childId == 'default-' + request.auth.uid)
         && isValidChild(request.resource.data);
       allow update: if isAuthenticated()
         && resource.data.ownerId == request.auth.uid
