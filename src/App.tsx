@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { onAuthStateChanged, type User } from 'firebase/auth';
+import { onAuthStateChanged, onIdTokenChanged, type User } from 'firebase/auth';
 import {
   addDoc,
   collection,
@@ -8,12 +8,13 @@ import {
   query,
   runTransaction,
   serverTimestamp,
+  Timestamp,
   updateDoc,
   where,
   writeBatch,
 } from 'firebase/firestore';
 import { ExternalLink, LogIn, RotateCw } from 'lucide-react';
-import { Header } from './components/Header';
+import { Header, type SyncStatus } from './components/Header';
 import { ParentPanel, type ChildCurriculumPatch } from './components/ParentPanel';
 import { PracticeView, type InputSlot } from './components/PracticeView';
 import {
@@ -27,9 +28,12 @@ import {
   getStandaloneUrl,
   handleFirestoreError,
   isEmbeddedIframe,
+  isFirestoreAuthError,
+  logFirestoreError,
   OperationType,
   signInWithGoogle,
   signOutUser,
+  verifyAuthSession,
 } from './firebase';
 import { TRANSLATIONS } from './i18n';
 import {
@@ -150,10 +154,21 @@ interface FailedSaveItem {
   payload: PendingAttemptPayload;
 }
 
+interface CommittedAttemptResult {
+  nextStars: number;
+  nextStreak: number;
+  nextBestStreak: number;
+  attempt: AttemptLog;
+}
+
+type StreamKey = 'family' | 'children' | 'attempts';
+
 export function App() {
   const [user, setUser] = useState<User | null>(null);
   const [authReady, setAuthReady] = useState(false);
   const [familyLoaded, setFamilyLoaded] = useState(false);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [listenerDegraded, setListenerDegraded] = useState(false);
   const [lang, setLang] = useState<Language>('de');
   const [mode, setMode] = useState<'practice' | 'parent'>('practice');
   const [childrenList, setChildrenList] = useState<ChildProfile[]>([]);
@@ -192,8 +207,14 @@ export function App() {
   const activeSavesCountRef = useRef<number>(0);
   const langRef = useRef<Language>(lang);
   langRef.current = lang;
+  const sessionExpiredRef = useRef<boolean>(sessionExpired);
+  sessionExpiredRef.current = sessionExpired;
+  const prevSessionExpiredRef = useRef<boolean>(sessionExpired);
+  const listenerDegradedRef = useRef<boolean>(listenerDegraded);
+  listenerDegradedRef.current = listenerDegraded;
+  const reconnectListenersRef = useRef<((forceAll?: boolean) => void) | null>(null);
 
-  const pendingSaveRef = useRef<PendingAttemptPayload | null>(null);
+  const pendingSaveRef = useRef<PendingAttemptPayload[]>([]);
 
   const exerciseContextKey = `${selectedChild.id}:${selectedChild.subject}:${selectedChild.grade}:${JSON.stringify(selectedChild.settings)}:${JSON.stringify(selectedChild.moduleSettings)}`;
   const lastExerciseContextRef = useRef<string>(exerciseContextKey);
@@ -224,51 +245,139 @@ export function App() {
     }
   }, [exerciseContextKey, selectedChild, startNewProblem]);
 
-  // Auth listener + gated Firestore realtime listeners
+  // Auth listener + self-healing gated Firestore realtime listeners
   useEffect(() => {
-    let unsubFamily: (() => void) | null = null;
-    let unsubChildren: (() => void) | null = null;
-    let unsubAttempts: (() => void) | null = null;
+    let disposed = false;
+    let hiddenAt: number | null = null;
+    let listenerErrorActive = false;
 
-    const cleanupListeners = () => {
-      unsubFamily?.();
-      unsubChildren?.();
-      unsubAttempts?.();
-      unsubFamily = null;
-      unsubChildren = null;
-      unsubAttempts = null;
+    const unsubs: Record<StreamKey, (() => void) | null> = {
+      family: null,
+      children: null,
+      attempts: null,
+    };
+    const retryTimers: Record<StreamKey, number | null> = {
+      family: null,
+      children: null,
+      attempts: null,
+    };
+    const retryCounts: Record<StreamKey, number> = {
+      family: 0,
+      children: 0,
+      attempts: 0,
+    };
+    const degraded: Record<StreamKey, boolean> = {
+      family: false,
+      children: false,
+      attempts: false,
     };
 
-    const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
-      cleanupListeners();
-      const nextUid = nextUser?.uid ?? null;
-      const prevUid = lastUidRef.current;
-      if (prevUid !== nextUid) {
-        lastUidRef.current = nextUid;
-        setChildrenList([]);
-        setAttempts([]);
-        setSelectedChildId('');
-        setFailedSaves({});
-        if (prevUid !== null || nextUid === null) {
-          pendingSaveRef.current = null;
-        }
-        seededUidRef.current = null;
-        saveQueueRef.current = {};
+    const syncDegradedState = () => {
+      if (!disposed) {
+        setListenerDegraded(degraded.family || degraded.children || degraded.attempts);
       }
-      setUser(nextUser);
-      setAuthReady(true);
-      setFamilyLoaded(false);
+    };
 
-      if (!nextUser) {
+    const clearStream = (key: StreamKey) => {
+      unsubs[key]?.();
+      unsubs[key] = null;
+      if (retryTimers[key] !== null) {
+        window.clearTimeout(retryTimers[key]);
+        retryTimers[key] = null;
+      }
+    };
+
+    const cleanupListeners = () => {
+      clearStream('family');
+      clearStream('children');
+      clearStream('attempts');
+      retryCounts.family = 0;
+      retryCounts.children = 0;
+      retryCounts.attempts = 0;
+      degraded.family = false;
+      degraded.children = false;
+      degraded.attempts = false;
+      listenerErrorActive = false;
+      syncDegradedState();
+    };
+
+    const markStreamHealthy = (key: StreamKey) => {
+      degraded[key] = false;
+      retryCounts[key] = 0;
+      if (retryTimers[key] !== null) {
+        window.clearTimeout(retryTimers[key]);
+        retryTimers[key] = null;
+      }
+      syncDegradedState();
+      if (
+        !degraded.family &&
+        !degraded.children &&
+        !degraded.attempts &&
+        listenerErrorActive
+      ) {
+        listenerErrorActive = false;
+        if (!disposed) setErrorBanner(null);
+      }
+    };
+
+    const attachStreamByKey = (uid: string, key: StreamKey) => {
+      if (disposed || lastUidRef.current !== uid) return;
+      if (key === 'family') attachFamily(uid);
+      else if (key === 'children') attachChildren(uid);
+      else attachAttempts(uid);
+    };
+
+    const scheduleReconnectTimer = (uid: string, key: StreamKey, message: string) => {
+      if (disposed || lastUidRef.current !== uid) return;
+      const attempt = retryCounts[key];
+      const delayMs = Math.min(30_000, 1000 * 2 ** attempt);
+      retryCounts[key] = attempt + 1;
+      if (retryCounts[key] >= 2) {
+        listenerErrorActive = true;
+        setErrorBanner(message);
+      }
+      if (retryTimers[key] !== null) {
+        window.clearTimeout(retryTimers[key]);
+      }
+      retryTimers[key] = window.setTimeout(() => {
+        retryTimers[key] = null;
+        attachStreamByKey(uid, key);
+      }, delayMs);
+    };
+
+    const scheduleStreamReconnect = (
+      uid: string,
+      key: StreamKey,
+      err: Error,
+      opType: OperationType,
+      path: string
+    ) => {
+      logFirestoreError(err, opType, path);
+      clearStream(key);
+      degraded[key] = true;
+      syncDegradedState();
+
+      if (isFirestoreAuthError(err)) {
+        void verifyAuthSession(true).then((status) => {
+          if (disposed || lastUidRef.current !== uid) return;
+          if (status === 'expired') {
+            setSessionExpired(true);
+            return;
+          }
+          scheduleReconnectTimer(uid, key, err.message);
+        });
         return;
       }
 
-      const uid = nextUser.uid;
+      scheduleReconnectTimer(uid, key, err.message);
+    };
 
-      // 1. Family preferences doc
-      unsubFamily = onSnapshot(
+    const attachFamily = (uid: string) => {
+      clearStream('family');
+      unsubs.family = onSnapshot(
         doc(db, 'families', uid),
         (snap) => {
+          markStreamHealthy('family');
           if (snap.exists()) {
             const data = snap.data();
             if (data.lang === 'de' || data.lang === 'en') {
@@ -281,20 +390,21 @@ export function App() {
           setFamilyLoaded(true);
         },
         (err) => {
-          setFamilyLoaded(true);
-          setErrorBanner(err.message);
-          handleFirestoreError(err, OperationType.GET, `families/${uid}`);
+          scheduleStreamReconnect(uid, 'family', err, OperationType.GET, `families/${uid}`);
         }
       );
+    };
 
-      // 2. Child profiles scoped strictly to ownerId == uid
+    const attachChildren = (uid: string) => {
+      clearStream('children');
       const childrenQuery = query(
         collection(db, 'children'),
         where('ownerId', '==', uid)
       );
-      unsubChildren = onSnapshot(
+      unsubs.children = onSnapshot(
         childrenQuery,
         (snap) => {
+          markStreamHealthy('children');
           const loaded: ChildProfile[] = snap.docs
             .map((d) => {
               const data = d.data();
@@ -405,19 +515,21 @@ export function App() {
           }
         },
         (err) => {
-          setErrorBanner(err.message);
-          handleFirestoreError(err, OperationType.LIST, 'children');
+          scheduleStreamReconnect(uid, 'children', err, OperationType.LIST, 'children');
         }
       );
+    };
 
-      // 3. Attempts log scoped strictly to ownerId == uid
+    const attachAttempts = (uid: string) => {
+      clearStream('attempts');
       const attemptsQuery = query(
         collection(db, 'attempts'),
         where('ownerId', '==', uid)
       );
-      unsubAttempts = onSnapshot(
+      unsubs.attempts = onSnapshot(
         attemptsQuery,
         (snap) => {
+          markStreamHealthy('attempts');
           const loaded: AttemptLog[] = snap.docs
             .map((d): AttemptLog => {
               const data = d.data();
@@ -462,32 +574,155 @@ export function App() {
           setAttempts(loaded);
         },
         (err) => {
-          setErrorBanner(err.message);
-          handleFirestoreError(err, OperationType.LIST, 'attempts');
+          scheduleStreamReconnect(uid, 'attempts', err, OperationType.LIST, 'attempts');
         }
       );
+    };
+
+    const reconnectStreams = (uid: string, forceAll = false) => {
+      if (disposed || lastUidRef.current !== uid) return;
+      const keys: StreamKey[] = ['family', 'children', 'attempts'];
+      for (const key of keys) {
+        if (forceAll || degraded[key] || !unsubs[key]) {
+          retryCounts[key] = 0;
+          attachStreamByKey(uid, key);
+        }
+      }
+    };
+
+    reconnectListenersRef.current = (forceAll = false) => {
+      const uid = lastUidRef.current;
+      if (uid) {
+        reconnectStreams(uid, forceAll);
+      }
+    };
+
+    const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
+      cleanupListeners();
+      const nextUid = nextUser?.uid ?? null;
+      const prevUid = lastUidRef.current;
+      if (prevUid !== nextUid) {
+        lastUidRef.current = nextUid;
+        setChildrenList([]);
+        setAttempts([]);
+        setSelectedChildId('');
+        setFailedSaves({});
+        setFamilyLoaded(false);
+        setSessionExpired(false);
+        if (prevUid !== null || nextUid === null) {
+          pendingSaveRef.current = [];
+        }
+        seededUidRef.current = null;
+        saveQueueRef.current = {};
+      }
+      setUser(nextUser);
+      setAuthReady(true);
+
+      if (!nextUser) {
+        setFamilyLoaded(false);
+        setSessionExpired(false);
+        return;
+      }
+
+      const uid = nextUser.uid;
+      attachFamily(uid);
+      attachChildren(uid);
+      attachAttempts(uid);
     });
 
+    const unsubToken = onIdTokenChanged(auth, (tokenUser) => {
+      if (
+        tokenUser &&
+        tokenUser.uid === lastUidRef.current &&
+        (sessionExpiredRef.current ||
+          degraded.family ||
+          degraded.children ||
+          degraded.attempts)
+      ) {
+        setSessionExpired(false);
+        reconnectStreams(tokenUser.uid, false);
+      }
+    });
+
+    const handleResume = (isOnline: boolean, isPersistedPageShow: boolean) => {
+      const currentUser = auth.currentUser;
+      if (!currentUser || lastUidRef.current !== currentUser.uid) return;
+      const uid = currentUser.uid;
+      const hiddenMs = hiddenAt !== null ? Date.now() - hiddenAt : 0;
+      hiddenAt = null;
+      const hasDegraded = degraded.family || degraded.children || degraded.attempts;
+      if (hasDegraded || isOnline || isPersistedPageShow || hiddenMs > 30_000) {
+        void verifyAuthSession(hasDegraded).then((status) => {
+          if (disposed || lastUidRef.current !== uid) return;
+          if (status === 'expired') {
+            setSessionExpired(true);
+            return;
+          }
+          if (status === 'valid') {
+            setSessionExpired(false);
+            reconnectStreams(uid, isPersistedPageShow || hiddenMs > 30_000);
+          }
+        });
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') {
+        hiddenAt = Date.now();
+      } else if (document.visibilityState === 'visible') {
+        handleResume(false, false);
+      }
+    };
+    const handlePageShow = (e: PageTransitionEvent) => {
+      if (e.persisted) {
+        handleResume(false, true);
+      }
+    };
+    const handleOnline = () => {
+      handleResume(true, false);
+    };
+
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    window.addEventListener('pageshow', handlePageShow);
+    window.addEventListener('online', handleOnline);
+
     return () => {
+      disposed = true;
+      reconnectListenersRef.current = null;
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+      window.removeEventListener('pageshow', handlePageShow);
+      window.removeEventListener('online', handleOnline);
       cleanupListeners();
+      unsubToken();
       unsubAuth();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const ensureSignedIn = useCallback(async (): Promise<User | null> => {
-    if (auth.currentUser) return auth.currentUser;
-    const res = await signInWithGoogle();
-    if (res.needsExternalBrowser) {
-      setNeedsExternalBrowser(true);
-    }
-    if (res.errorMessage) {
-      setErrorBanner(res.errorMessage);
-    } else {
-      setErrorBanner(null);
-    }
-    return res.user;
-  }, []);
+  const ensureSignedIn = useCallback(
+    async (options?: { forceReauth?: boolean }): Promise<User | null> => {
+      if (auth.currentUser && !options?.forceReauth && !sessionExpiredRef.current) {
+        return auth.currentUser;
+      }
+      const res = await signInWithGoogle();
+      if (res.needsExternalBrowser) {
+        setNeedsExternalBrowser(true);
+      }
+      if (res.errorMessage) {
+        setErrorBanner(res.errorMessage);
+      } else {
+        setErrorBanner(null);
+      }
+      if (res.user) {
+        setSessionExpired(false);
+        if (res.user.uid === lastUidRef.current) {
+          reconnectListenersRef.current?.(true);
+        }
+      }
+      return res.user;
+    },
+    []
+  );
 
   const handleSignInClick = () => {
     void ensureSignedIn();
@@ -770,70 +1005,139 @@ export function App() {
       setSubmitting(true);
       setIsSyncing(true);
 
+      const executeAttemptTransaction = async (): Promise<CommittedAttemptResult | null> => {
+        return runTransaction(db, async (tx) => {
+          const attemptRef = doc(db, 'attempts', payload.attemptId);
+          const existingAttempt = await tx.get(attemptRef);
+          if (existingAttempt.exists()) {
+            return null;
+          }
+
+          const childRef = doc(db, 'children', targetChildId);
+          const childSnap = await tx.get(childRef);
+          if (!childSnap.exists()) {
+            throw new Error('Child profile no longer exists.');
+          }
+          const data = childSnap.data();
+          const currentStars = Number(data.stars ?? 0);
+          const currentStreak = Number(data.streak ?? 0);
+          const currentBestStreak = Number(data.bestStreak ?? 0);
+          const childName = String(data.name ?? 'Kind 1');
+
+          const nextStars = currentStars + 1;
+          const nextStreak = options?.preserveStreak
+            ? currentStreak
+            : payload.firstTry
+              ? currentStreak + 1
+              : 0;
+          const nextBestStreak = Math.max(currentBestStreak, nextStreak);
+          const questionText = payload.problem.questionText.slice(0, 240);
+          const expectedAnswerText = payload.expectedAnswerText.slice(0, 40);
+          const clampedAttemptsCount = Math.min(100, payload.attemptsCount);
+
+          tx.update(childRef, {
+            stars: nextStars,
+            streak: nextStreak,
+            bestStreak: nextBestStreak,
+            updatedAt: serverTimestamp(),
+          });
+
+          tx.set(attemptRef, {
+            ownerId: uid,
+            childId: targetChildId,
+            childName,
+            subject: payload.problem.subject,
+            grade: payload.problem.grade,
+            category: payload.problem.category,
+            difficulty: payload.problem.difficulty,
+            question: questionText,
+            expectedAnswer: expectedAnswerText,
+            firstTry: payload.firstTry,
+            attemptsCount: clampedAttemptsCount,
+            durationSec: payload.durationSec,
+            hintUsed: payload.hintUsed,
+            createdAt: serverTimestamp(),
+          });
+
+          return {
+            nextStars,
+            nextStreak,
+            nextBestStreak,
+            attempt: {
+              id: payload.attemptId,
+              ownerId: uid,
+              childId: targetChildId,
+              childName,
+              subject: payload.problem.subject,
+              grade: payload.problem.grade,
+              category: payload.problem.category,
+              difficulty: payload.problem.difficulty,
+              question: questionText,
+              expectedAnswer: expectedAnswerText,
+              firstTry: payload.firstTry,
+              attemptsCount: clampedAttemptsCount,
+              durationSec: payload.durationSec,
+              hintUsed: payload.hintUsed,
+              createdAt: Timestamp.now(),
+            },
+          };
+        });
+      };
+
       const previous = saveQueueRef.current[targetChildId] ?? Promise.resolve();
       const task = previous
         .catch(() => undefined)
         .then(async () => {
           if (lastUidRef.current !== uid) return;
           try {
-            await runTransaction(db, async (tx) => {
-              const attemptRef = doc(db, 'attempts', payload.attemptId);
-              const existingAttempt = await tx.get(attemptRef);
-              if (existingAttempt.exists()) {
-                return;
+            let committed: CommittedAttemptResult | null;
+            try {
+              committed = await executeAttemptTransaction();
+            } catch (err) {
+              if (!isFirestoreAuthError(err)) throw err;
+              const status = await verifyAuthSession(true);
+              if (status === 'expired') {
+                if (lastUidRef.current === uid) {
+                  setSessionExpired(true);
+                }
+                throw err;
               }
-
-              const childRef = doc(db, 'children', targetChildId);
-              const childSnap = await tx.get(childRef);
-              if (!childSnap.exists()) {
-                throw new Error('Child profile no longer exists.');
+              if (status === 'valid' && lastUidRef.current === uid) {
+                committed = await executeAttemptTransaction();
+              } else {
+                throw err;
               }
-              const data = childSnap.data();
-              const currentStars = Number(data.stars ?? 0);
-              const currentStreak = Number(data.streak ?? 0);
-              const currentBestStreak = Number(data.bestStreak ?? 0);
-              const childName = String(data.name ?? 'Kind 1');
-
-              const nextStars = currentStars + 1;
-              const nextStreak = options?.preserveStreak
-                ? currentStreak
-                : payload.firstTry
-                  ? currentStreak + 1
-                  : 0;
-              const nextBestStreak = Math.max(currentBestStreak, nextStreak);
-
-              tx.update(childRef, {
-                stars: nextStars,
-                streak: nextStreak,
-                bestStreak: nextBestStreak,
-                updatedAt: serverTimestamp(),
-              });
-
-              tx.set(attemptRef, {
-                ownerId: uid,
-                childId: targetChildId,
-                childName,
-                subject: payload.problem.subject,
-                grade: payload.problem.grade,
-                category: payload.problem.category,
-                difficulty: payload.problem.difficulty,
-                question: payload.problem.questionText.slice(0, 240),
-                expectedAnswer: payload.expectedAnswerText.slice(0, 40),
-                firstTry: payload.firstTry,
-                attemptsCount: Math.min(100, payload.attemptsCount),
-                durationSec: payload.durationSec,
-                hintUsed: payload.hintUsed,
-                createdAt: serverTimestamp(),
-              });
-            });
+            }
 
             if (lastUidRef.current === uid) {
+              if (committed) {
+                setChildrenList((prev) =>
+                  prev.map((c) =>
+                    c.id === targetChildId
+                      ? {
+                          ...c,
+                          stars: committed.nextStars,
+                          streak: committed.nextStreak,
+                          bestStreak: committed.nextBestStreak,
+                        }
+                      : c
+                  )
+                );
+                setAttempts((prev) =>
+                  prev.some((a) => a.id === committed.attempt.id)
+                    ? prev
+                    : [committed.attempt, ...prev]
+                );
+              }
               setFailedSaves((prev) => {
                 if (!(payload.attemptId in prev)) return prev;
                 const next = { ...prev };
                 delete next[payload.attemptId];
                 return next;
               });
+              if (listenerDegradedRef.current) {
+                reconnectListenersRef.current?.(false);
+              }
             }
           } catch (err) {
             if (lastUidRef.current === uid) {
@@ -847,8 +1151,8 @@ export function App() {
             activeSavesCountRef.current = Math.max(0, activeSavesCountRef.current - 1);
             if (activeSavesCountRef.current === 0) {
               setIsSyncing(false);
+              setSubmitting(false);
             }
-            setSubmitting(false);
           }
         });
 
@@ -858,18 +1162,39 @@ export function App() {
     []
   );
 
-  // Resume saving a guest's completed problem once auth, family preferences, and child profile resolve
+  // Resume saving queued completed problems once auth, family preferences, and child profiles resolve
   useEffect(() => {
-    if (!user || !familyLoaded || childrenList.length === 0 || !pendingSaveRef.current)
+    if (
+      !user ||
+      sessionExpired ||
+      !familyLoaded ||
+      childrenList.length === 0 ||
+      pendingSaveRef.current.length === 0
+    ) {
       return;
-    const pending = pendingSaveRef.current;
-    pendingSaveRef.current = null;
+    }
     const targetChild =
       childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
-    if (targetChild) {
+    if (!targetChild) return;
+    const queued = pendingSaveRef.current;
+    pendingSaveRef.current = [];
+    for (const pending of queued) {
       void commitSolvedAttempt(user.uid, targetChild.id, pending);
     }
-  }, [user, familyLoaded, childrenList, selectedChildId, commitSolvedAttempt]);
+  }, [user, sessionExpired, familyLoaded, childrenList, selectedChildId, commitSolvedAttempt]);
+
+  // Automatically retry unsaved results after recovering from an expired session
+  useEffect(() => {
+    const wasExpired = prevSessionExpiredRef.current;
+    prevSessionExpiredRef.current = sessionExpired;
+    if (!wasExpired || sessionExpired || !user) return;
+    const toRetry = Object.values(failedSaves).filter((item) => item.uid === user.uid);
+    for (const item of toRetry) {
+      void commitSolvedAttempt(item.uid, item.targetChildId, item.payload, {
+        preserveStreak: true,
+      });
+    }
+  }, [sessionExpired, user, failedSaves, commitSolvedAttempt]);
 
   const handleSubmitAnswer = useCallback(
     async (overrideValue?: string) => {
@@ -901,10 +1226,20 @@ export function App() {
         }
         setShowHint(true);
         setHintUsed(true);
-        if (auth.currentUser && selectedChild.id !== 'preview-child') {
-          void updateDoc(doc(db, 'children', selectedChild.id), {
+        if (
+          auth.currentUser &&
+          !sessionExpiredRef.current &&
+          selectedChild.id !== 'preview-child'
+        ) {
+          const resetChildId = selectedChild.id;
+          setChildrenList((prev) =>
+            prev.map((c) => (c.id === resetChildId ? { ...c, streak: 0 } : c))
+          );
+          void updateDoc(doc(db, 'children', resetChildId), {
             streak: 0,
             updatedAt: serverTimestamp(),
+          }).catch((err) => {
+            console.warn('Failed to reset streak:', err);
           });
         }
         return;
@@ -937,12 +1272,15 @@ export function App() {
         hintUsed,
       };
 
-      // Prompt Google Sign-In on first save if not signed in
-      if (!auth.currentUser) {
-        pendingSaveRef.current = payload;
-        const signedInUser = await ensureSignedIn();
-        if (!signedInUser) {
-          pendingSaveRef.current = null;
+      // Prompt Google Sign-In on first save or when the session has expired
+      if (!auth.currentUser || sessionExpiredRef.current) {
+        const shouldForceReauth = sessionExpiredRef.current;
+        pendingSaveRef.current.push(payload);
+        const signedInUser = await ensureSignedIn({ forceReauth: shouldForceReauth });
+        if (!signedInUser && !auth.currentUser) {
+          pendingSaveRef.current = pendingSaveRef.current.filter(
+            (item) => item.attemptId !== payload.attemptId
+          );
         }
         return;
       }
@@ -950,7 +1288,7 @@ export function App() {
       const targetChild =
         childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
       if (!targetChild) {
-        pendingSaveRef.current = payload;
+        pendingSaveRef.current.push(payload);
         return;
       }
 
@@ -989,6 +1327,16 @@ export function App() {
     }
   };
 
+  const syncStatus: SyncStatus = !user
+    ? 'guest'
+    : sessionExpired
+      ? 'auth_expired'
+      : listenerDegraded
+        ? 'reconnecting'
+        : isSyncing
+          ? 'syncing'
+          : 'synced';
+
   return (
     <div className="flex min-h-[100dvh] flex-col">
       <Header
@@ -998,12 +1346,12 @@ export function App() {
         user={user}
         childrenList={activeChildren}
         selectedChild={selectedChild}
-        isSyncing={isSyncing}
+        syncStatus={syncStatus}
         onToggleLang={() => void handleToggleLang()}
         onToggleMode={() => void handleToggleMode()}
         onSelectChild={(id) => void handleSelectChild(id)}
         onAddChild={handleAddChild}
-        onSignIn={handleSignInClick}
+        onSignIn={() => void ensureSignedIn({ forceReauth: sessionExpired })}
         onSignOut={() => void handleSignOutClick()}
       />
 
@@ -1027,6 +1375,39 @@ export function App() {
                   target="_blank"
                   rel="noopener noreferrer"
                   className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-xs font-extrabold text-sky-900 hover:bg-sky-100"
+                >
+                  <ExternalLink className="h-3.5 w-3.5" />
+                  <span>{t.openInBrowser}</span>
+                </a>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Re-authentication banner when an active session expires */}
+      {user && sessionExpired && (
+        <div className="mx-auto mt-3 w-full max-w-3xl px-3 sm:px-4">
+          <div
+            role="alert"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-950 shadow-xs sm:text-sm"
+          >
+            <span className="font-semibold">{t.sessionExpiredPrompt}</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void ensureSignedIn({ forceReauth: true })}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-rose-700 active:scale-95"
+              >
+                <LogIn className="h-3.5 w-3.5" />
+                <span>{t.signInAgain}</span>
+              </button>
+              {(needsExternalBrowser || isEmbeddedIframe()) && (
+                <a
+                  href={getStandaloneUrl()}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-white px-3 py-1.5 text-xs font-extrabold text-rose-900 hover:bg-rose-100"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>{t.openInBrowser}</span>

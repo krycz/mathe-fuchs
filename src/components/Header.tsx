@@ -11,6 +11,8 @@ import {
   type SubjectId,
 } from '../types';
 
+export type SyncStatus = 'guest' | 'synced' | 'syncing' | 'reconnecting' | 'auth_expired';
+
 interface HeaderProps {
   lang: Language;
   t: TranslationPack;
@@ -18,7 +20,7 @@ interface HeaderProps {
   user: User | null;
   childrenList: ChildProfile[];
   selectedChild: ChildProfile;
-  isSyncing: boolean;
+  syncStatus: SyncStatus;
   onToggleLang: () => void;
   onToggleMode: () => void;
   onSelectChild: (childId: string) => void;
@@ -39,7 +41,7 @@ export function Header({
   user,
   childrenList,
   selectedChild,
-  isSyncing,
+  syncStatus,
   onToggleLang,
   onToggleMode,
   onSelectChild,
@@ -132,7 +134,7 @@ export function Header({
               </span>
             </button>
 
-            {user ? (
+            {user && syncStatus !== 'auth_expired' ? (
               <button
                 type="button"
                 onClick={onSignOut}
@@ -146,11 +148,17 @@ export function Header({
               <button
                 type="button"
                 onClick={onSignIn}
-                title={t.signIn}
-                className="flex h-9 items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-2.5 text-xs font-bold text-sky-900 transition hover:bg-sky-100 active:scale-95"
+                title={syncStatus === 'auth_expired' ? t.signInAgain : t.signIn}
+                className={`flex h-9 items-center gap-1 rounded-xl border px-2.5 text-xs font-bold transition active:scale-95 ${
+                  syncStatus === 'auth_expired'
+                    ? 'border-rose-300 bg-rose-50 text-rose-900 hover:bg-rose-100'
+                    : 'border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100'
+                }`}
               >
                 <LogIn className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden sm:inline">{t.signIn}</span>
+                <span className="hidden sm:inline">
+                  {syncStatus === 'auth_expired' ? t.signInAgain : t.signIn}
+                </span>
               </button>
             )}
           </div>
@@ -190,25 +198,57 @@ export function Header({
               <Plus className="h-4 w-4" />
             </button>
 
-            <span
-              className="hidden items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold sm:inline-flex"
-              title={user ? (isSyncing ? t.syncingLabel : t.savedLabel) : t.guestBadge}
-            >
-              {user ? (
-                isSyncing ? (
-                  <Cloud className="h-3.5 w-3.5 animate-pulse text-amber-500" />
-                ) : (
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
-                )
-              ) : null}
+            {syncStatus === 'auth_expired' ? (
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-800 transition hover:bg-rose-100 active:scale-95"
+                title={t.signInAgain}
+              >
+                <LogIn className="h-3 w-3 shrink-0" />
+                <span>{t.sessionExpiredLabel}</span>
+              </button>
+            ) : syncStatus === 'reconnecting' ? (
               <span
-                className={
-                  user ? (isSyncing ? 'text-amber-700' : 'text-emerald-700') : 'text-slate-500'
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-2 py-0.5 text-[11px] font-bold text-amber-800"
+                title={t.reconnectingLabel}
+              >
+                <Cloud className="h-3.5 w-3.5 animate-pulse text-amber-600" />
+                <span>{t.reconnectingLabel}</span>
+              </span>
+            ) : (
+              <span
+                className="hidden items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold sm:inline-flex"
+                title={
+                  syncStatus === 'syncing'
+                    ? t.syncingLabel
+                    : syncStatus === 'synced'
+                      ? t.savedLabel
+                      : t.guestBadge
                 }
               >
-                {user ? (isSyncing ? t.syncingLabel : t.savedLabel) : t.guestBadge}
+                {syncStatus === 'syncing' ? (
+                  <Cloud className="h-3.5 w-3.5 animate-pulse text-amber-500" />
+                ) : syncStatus === 'synced' ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                ) : null}
+                <span
+                  className={
+                    syncStatus === 'syncing'
+                      ? 'text-amber-700'
+                      : syncStatus === 'synced'
+                        ? 'text-emerald-700'
+                        : 'text-slate-500'
+                  }
+                >
+                  {syncStatus === 'syncing'
+                    ? t.syncingLabel
+                    : syncStatus === 'synced'
+                      ? t.savedLabel
+                      : t.guestBadge}
+                </span>
               </span>
-            </span>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
