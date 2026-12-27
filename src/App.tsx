@@ -199,7 +199,6 @@ export function App() {
   const [hintUsed, setHintUsed] = useState(false);
   const [attemptsCount, setAttemptsCount] = useState(0);
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
-  const [submitting, setSubmitting] = useState(false);
   const startTimeRef = useRef<number>(Date.now());
   const seededUidRef = useRef<string | null>(null);
   const lastUidRef = useRef<string | null>(null);
@@ -233,7 +232,6 @@ export function App() {
     setHintUsed(false);
     setAttemptsCount(0);
     setFeedback(null);
-    setSubmitting(false);
     startTimeRef.current = Date.now();
   }, []);
 
@@ -332,7 +330,7 @@ export function App() {
       const attempt = retryCounts[key];
       const delayMs = Math.min(30_000, 1000 * 2 ** attempt);
       retryCounts[key] = attempt + 1;
-      if (retryCounts[key] >= 2) {
+      if (retryCounts[key] === 2) {
         listenerErrorActive = true;
         setErrorBanner(message);
       }
@@ -603,6 +601,8 @@ export function App() {
       const prevUid = lastUidRef.current;
       if (prevUid !== nextUid) {
         lastUidRef.current = nextUid;
+        activeSavesCountRef.current = 0;
+        setIsSyncing(false);
         setChildrenList([]);
         setAttempts([]);
         setSelectedChildId('');
@@ -660,7 +660,9 @@ export function App() {
           }
           if (status === 'valid') {
             setSessionExpired(false);
-            reconnectStreams(uid, isPersistedPageShow || hiddenMs > 30_000);
+            if (hasDegraded || isOnline || isPersistedPageShow) {
+              reconnectStreams(uid, isPersistedPageShow);
+            }
           }
         });
       }
@@ -884,6 +886,14 @@ export function App() {
           await batch.commit();
         }
       }
+      setFailedSaves((prev) => {
+        const entries = Object.entries(prev).filter(
+          ([, item]) => item.targetChildId !== childId
+        );
+        return entries.length === Object.keys(prev).length
+          ? prev
+          : Object.fromEntries(entries);
+      });
       if (selectedChildId === childId) {
         const remaining = childrenList.find((c) => c.id !== childId);
         if (remaining) {
@@ -1002,18 +1012,59 @@ export function App() {
       options?: { preserveStreak?: boolean }
     ) => {
       activeSavesCountRef.current += 1;
-      setSubmitting(true);
       setIsSyncing(true);
 
       const executeAttemptTransaction = async (): Promise<CommittedAttemptResult | null> => {
         return runTransaction(db, async (tx) => {
           const attemptRef = doc(db, 'attempts', payload.attemptId);
+          const childRef = doc(db, 'children', targetChildId);
           const existingAttempt = await tx.get(attemptRef);
           if (existingAttempt.exists()) {
-            return null;
+            const childSnap = await tx.get(childRef);
+            if (!childSnap.exists()) {
+              return null;
+            }
+            const childData = childSnap.data();
+            const attemptData = existingAttempt.data();
+            const rawCat = String(attemptData.category ?? payload.problem.category);
+            const category: TopicKey = (ALL_TOPIC_KEYS as readonly string[]).includes(rawCat)
+              ? (rawCat as TopicKey)
+              : payload.problem.category;
+            const inferredGrade: GradeId =
+              attemptData.grade === 3 ||
+              (G3_CATEGORY_KEYS as readonly string[]).includes(category)
+                ? 3
+                : 1;
+            return {
+              nextStars: Number(childData.stars ?? 0),
+              nextStreak: Number(childData.streak ?? 0),
+              nextBestStreak: Number(childData.bestStreak ?? 0),
+              attempt: {
+                id: payload.attemptId,
+                ownerId: String(attemptData.ownerId ?? uid),
+                childId: String(attemptData.childId ?? targetChildId),
+                childName: String(attemptData.childName ?? childData.name ?? 'Kind 1'),
+                subject: 'math',
+                grade: inferredGrade,
+                category,
+                difficulty: parseDifficulty(
+                  attemptData.difficulty ?? payload.problem.difficulty
+                ),
+                question: String(
+                  attemptData.question ?? payload.problem.questionText.slice(0, 240)
+                ),
+                expectedAnswer: String(
+                  attemptData.expectedAnswer ?? payload.expectedAnswerText.slice(0, 40)
+                ),
+                firstTry: Boolean(attemptData.firstTry ?? payload.firstTry),
+                attemptsCount: Number(attemptData.attemptsCount ?? payload.attemptsCount),
+                durationSec: Number(attemptData.durationSec ?? payload.durationSec),
+                hintUsed: Boolean(attemptData.hintUsed ?? payload.hintUsed),
+                createdAt: attemptData.createdAt ?? Timestamp.now(),
+              },
+            };
           }
 
-          const childRef = doc(db, 'children', targetChildId);
           const childSnap = await tx.get(childRef);
           if (!childSnap.exists()) {
             throw new Error('Child profile no longer exists.');
@@ -1088,8 +1139,8 @@ export function App() {
       const task = previous
         .catch(() => undefined)
         .then(async () => {
-          if (lastUidRef.current !== uid) return;
           try {
+            if (lastUidRef.current !== uid) return;
             let committed: CommittedAttemptResult | null;
             try {
               committed = await executeAttemptTransaction();
@@ -1151,7 +1202,6 @@ export function App() {
             activeSavesCountRef.current = Math.max(0, activeSavesCountRef.current - 1);
             if (activeSavesCountRef.current === 0) {
               setIsSyncing(false);
-              setSubmitting(false);
             }
           }
         });
@@ -1198,7 +1248,7 @@ export function App() {
 
   const handleSubmitAnswer = useCallback(
     async (overrideValue?: string) => {
-      if (submitting || feedback?.type === 'success') return;
+      if (feedback?.type === 'success') return;
       const primary = (overrideValue ?? userInput).trim();
       if (!primary) return;
       if (
@@ -1272,11 +1322,10 @@ export function App() {
         hintUsed,
       };
 
-      // Prompt Google Sign-In on first save or when the session has expired
-      if (!auth.currentUser || sessionExpiredRef.current) {
-        const shouldForceReauth = sessionExpiredRef.current;
+      // Prompt Google Sign-In on first save (guest preview mode)
+      if (!auth.currentUser) {
         pendingSaveRef.current.push(payload);
-        const signedInUser = await ensureSignedIn({ forceReauth: shouldForceReauth });
+        const signedInUser = await ensureSignedIn();
         if (!signedInUser && !auth.currentUser) {
           pendingSaveRef.current = pendingSaveRef.current.filter(
             (item) => item.attemptId !== payload.attemptId
@@ -1287,6 +1336,22 @@ export function App() {
 
       const targetChild =
         childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
+
+      // Preserve targetChildId in failedSaves if the session expired so cancelled re-auth stays visible
+      if (sessionExpiredRef.current) {
+        if (targetChild) {
+          const uid = auth.currentUser.uid;
+          setFailedSaves((prev) => ({
+            ...prev,
+            [payload.attemptId]: { uid, targetChildId: targetChild.id, payload },
+          }));
+        } else {
+          pendingSaveRef.current.push(payload);
+        }
+        void ensureSignedIn({ forceReauth: true });
+        return;
+      }
+
       if (!targetChild) {
         pendingSaveRef.current.push(payload);
         return;
@@ -1308,7 +1373,6 @@ export function App() {
       selectedChild.avatar,
       selectedChild.id,
       selectedChildId,
-      submitting,
       t,
       userInput,
     ]
@@ -1357,14 +1421,14 @@ export function App() {
 
       {/* Sign-in prompt banner for guest preview mode */}
       {authReady && !user && (
-        <div className="mx-auto mt-3 w-full max-w-3xl px-3 sm:px-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-sky-50/95 px-3.5 py-2.5 text-xs text-sky-950 shadow-xs sm:text-sm">
-            <span className="font-semibold">{t.guestPrompt}</span>
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="mx-auto mt-1.5 w-full max-w-3xl px-2.5 sm:mt-2 sm:px-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 rounded-xl border border-sky-200 bg-sky-50/95 px-2.5 py-1.5 text-[11px] leading-tight text-sky-950 shadow-xs sm:flex-nowrap sm:px-3 sm:text-xs">
+            <span className="min-w-[160px] flex-1 font-semibold">{t.guestPrompt}</span>
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={handleSignInClick}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-sky-700 active:scale-95"
+                className="inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-sky-700 active:scale-95 sm:rounded-xl sm:text-xs"
               >
                 <LogIn className="h-3.5 w-3.5" />
                 <span>{t.signIn}</span>
@@ -1374,7 +1438,7 @@ export function App() {
                   href={getStandaloneUrl()}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-xs font-extrabold text-sky-900 hover:bg-sky-100"
+                  className="inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-sky-900 hover:bg-sky-100 sm:rounded-xl sm:text-xs"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>{t.openInBrowser}</span>
@@ -1387,17 +1451,17 @@ export function App() {
 
       {/* Re-authentication banner when an active session expires */}
       {user && sessionExpired && (
-        <div className="mx-auto mt-3 w-full max-w-3xl px-3 sm:px-4">
+        <div className="mx-auto mt-1.5 w-full max-w-3xl px-2.5 sm:mt-2 sm:px-4">
           <div
             role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-950 shadow-xs sm:text-sm"
+            className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 rounded-xl border-2 border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[11px] leading-tight text-rose-950 shadow-xs sm:flex-nowrap sm:px-3 sm:text-xs"
           >
-            <span className="font-semibold">{t.sessionExpiredPrompt}</span>
-            <div className="flex flex-wrap items-center gap-2">
+            <span className="min-w-[160px] flex-1 font-semibold">{t.sessionExpiredPrompt}</span>
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => void ensureSignedIn({ forceReauth: true })}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-rose-600 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-rose-700 active:scale-95"
+                className="inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-rose-700 active:scale-95 sm:rounded-xl sm:text-xs"
               >
                 <LogIn className="h-3.5 w-3.5" />
                 <span>{t.signInAgain}</span>
@@ -1407,7 +1471,7 @@ export function App() {
                   href={getStandaloneUrl()}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-xl border border-rose-300 bg-white px-3 py-1.5 text-xs font-extrabold text-rose-900 hover:bg-rose-100"
+                  className="inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-rose-900 hover:bg-rose-100 sm:rounded-xl sm:text-xs"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>{t.openInBrowser}</span>
@@ -1475,7 +1539,7 @@ export function App() {
             activeSlot={activeSlot}
             showHint={showHint}
             feedback={feedback}
-            submitting={submitting}
+            submitting={false}
             onDigit={handleDigit}
             onBackspace={handleBackspace}
             onSelectSlot={setActiveSlot}

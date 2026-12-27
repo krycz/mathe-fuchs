@@ -84,6 +84,10 @@ export interface TranslationPack {
   remainderLabel: string;
   switchToRemainderBtn: string;
   switchToQuotientBtn: string;
+  switchToRemainderShort: string;
+  switchToQuotientShort: string;
+  hintShort: string;
+  hideHintShort: string;
   hideHint: string;
   clearBtn: string;
   checkBtn: string;
@@ -201,7 +205,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     tensShort: 'Z (10)',
     onesShort: 'E (1)',
     numberLineLabel: 'Zahlenstrahl',
-    hundredArrayLabel: 'Hunderterfeld (10 × 10)',
+    hundredArrayLabel: 'Hunderterfeld',
     pyramidLabel: 'Zahlenmauer',
     clockStartLabel: 'Start',
     clockEndLabel: 'Ende',
@@ -210,6 +214,10 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     remainderLabel: 'Rest',
     switchToRemainderBtn: 'Weiter zu Rest →',
     switchToQuotientBtn: '← Ergebnis',
+    switchToRemainderShort: '→ Rest',
+    switchToQuotientShort: '← Erg.',
+    hintShort: 'Tipp',
+    hideHintShort: 'Tipp aus',
     hideHint: 'Tipp ausblenden',
     clearBtn: 'Löschen',
     checkBtn: 'Prüfen',
@@ -343,7 +351,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     tensShort: 'T (10)',
     onesShort: 'O (1)',
     numberLineLabel: 'Number Line',
-    hundredArrayLabel: '100-Dot Array (10 × 10)',
+    hundredArrayLabel: '100-Dot Array',
     pyramidLabel: 'Number Pyramid',
     clockStartLabel: 'Start',
     clockEndLabel: 'End',
@@ -352,6 +360,10 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     remainderLabel: 'R',
     switchToRemainderBtn: 'Next: Remainder →',
     switchToQuotientBtn: '← Quotient',
+    switchToRemainderShort: '→ R',
+    switchToQuotientShort: '← Quot.',
+    hintShort: 'Hint',
+    hideHintShort: 'Hide',
     hideHint: 'Hide Hint',
     clearBtn: 'Clear',
     checkBtn: 'Check',
