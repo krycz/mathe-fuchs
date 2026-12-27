@@ -14,6 +14,10 @@ export interface TranslationPack {
   openInBrowser: string;
   savedLabel: string;
   syncingLabel: string;
+  reconnectingLabel: string;
+  sessionExpiredLabel: string;
+  sessionExpiredPrompt: string;
+  signInAgain: string;
   guestBadge: string;
   guestPrompt: string;
   childSelectorAria: string;
@@ -81,6 +85,10 @@ export interface TranslationPack {
   remainderLabel: string;
   switchToRemainderBtn: string;
   switchToQuotientBtn: string;
+  switchToRemainderShort: string;
+  switchToQuotientShort: string;
+  hintShort: string;
+  hideHintShort: string;
   hideHint: string;
   clearBtn: string;
   checkBtn: string;
@@ -136,6 +144,11 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     openInBrowser: 'Im Browser öffnen zum Anmelden',
     savedLabel: 'Gespeichert',
     syncingLabel: 'Speichert …',
+    reconnectingLabel: 'Verbinde …',
+    sessionExpiredLabel: 'Anmeldung abgelaufen',
+    sessionExpiredPrompt:
+      'Deine Anmeldung ist abgelaufen. Melde dich erneut mit Google an, damit alle Ergebnisse gespeichert und aktuell angezeigt werden.',
+    signInAgain: 'Erneut anmelden',
     guestBadge: 'Gastmodus',
     guestPrompt: 'Zum Speichern von Ergebnissen und Kind-Einstellungen kurz mit Google anmelden.',
     childSelectorAria: 'Kind auswählen',
@@ -194,7 +207,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     tensShort: 'Z (10)',
     onesShort: 'E (1)',
     numberLineLabel: 'Zahlenstrahl',
-    hundredArrayLabel: 'Hunderterfeld (10 × 10)',
+    hundredArrayLabel: 'Hunderterfeld',
     pyramidLabel: 'Zahlenmauer',
     clockStartLabel: 'Start',
     clockEndLabel: 'Ende',
@@ -203,6 +216,10 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     remainderLabel: 'Rest',
     switchToRemainderBtn: 'Weiter zu Rest →',
     switchToQuotientBtn: '← Ergebnis',
+    switchToRemainderShort: '→ Rest',
+    switchToQuotientShort: '← Erg.',
+    hintShort: 'Tipp',
+    hideHintShort: 'Tipp aus',
     hideHint: 'Tipp ausblenden',
     clearBtn: 'Löschen',
     checkBtn: 'Prüfen',
@@ -274,6 +291,11 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     openInBrowser: 'Open in Browser to Sign In',
     savedLabel: 'Saved',
     syncingLabel: 'Saving …',
+    reconnectingLabel: 'Reconnecting …',
+    sessionExpiredLabel: 'Session expired',
+    sessionExpiredPrompt:
+      'Your sign-in session expired. Sign in with Google again so all results are saved and displayed accurately.',
+    signInAgain: 'Sign in again',
     guestBadge: 'Preview',
     guestPrompt: 'Sign in with Google to save results and per-child settings across devices.',
     childSelectorAria: 'Select child',
@@ -332,7 +354,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     tensShort: 'T (10)',
     onesShort: 'O (1)',
     numberLineLabel: 'Number Line',
-    hundredArrayLabel: '100-Dot Array (10 × 10)',
+    hundredArrayLabel: '100-Dot Array',
     pyramidLabel: 'Number Pyramid',
     clockStartLabel: 'Start',
     clockEndLabel: 'End',
@@ -341,6 +363,10 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     remainderLabel: 'R',
     switchToRemainderBtn: 'Next: Remainder →',
     switchToQuotientBtn: '← Quotient',
+    switchToRemainderShort: '→ R',
+    switchToQuotientShort: '← Quot.',
+    hintShort: 'Hint',
+    hideHintShort: 'Hide',
     hideHint: 'Hide Hint',
     clearBtn: 'Clear',
     checkBtn: 'Check',

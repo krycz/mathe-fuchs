@@ -405,7 +405,7 @@ export function ScreenshotFixtureApp() {
         user={DEMO_USER}
         childrenList={childrenList}
         selectedChild={selectedChild}
-        isSyncing={false}
+        syncStatus="synced"
         onToggleLang={() => setLang((prev) => (prev === 'de' ? 'en' : 'de'))}
         onToggleMode={() => setMode((prev) => (prev === 'practice' ? 'parent' : 'practice'))}
         onSelectChild={setSelectedChildId}

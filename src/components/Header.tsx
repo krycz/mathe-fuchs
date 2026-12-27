@@ -11,6 +11,8 @@ import {
   type SubjectId,
 } from '../types';
 
+export type SyncStatus = 'guest' | 'synced' | 'syncing' | 'reconnecting' | 'auth_expired';
+
 interface HeaderProps {
   lang: Language;
   t: TranslationPack;
@@ -18,7 +20,7 @@ interface HeaderProps {
   user: User | null;
   childrenList: ChildProfile[];
   selectedChild: ChildProfile;
-  isSyncing: boolean;
+  syncStatus: SyncStatus;
   onToggleLang: () => void;
   onToggleMode: () => void;
   onSelectChild: (childId: string) => void;
@@ -39,7 +41,7 @@ export function Header({
   user,
   childrenList,
   selectedChild,
-  isSyncing,
+  syncStatus,
   onToggleLang,
   onToggleMode,
   onSelectChild,
@@ -52,8 +54,6 @@ export function Header({
   const [newAvatar, setNewAvatar] = useState<string>(AVATAR_OPTIONS[0]);
   const [newGrade, setNewGrade] = useState<GradeId>(1);
   const [adding, setAdding] = useState(false);
-
-  const activeModule = getChildModule(selectedChild);
 
   const handleSubmitNewChild = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -73,7 +73,7 @@ export function Header({
 
   return (
     <header className="safe-top sticky top-0 z-30 border-b-2 border-amber-200/80 bg-white/95 backdrop-blur-md">
-      <div className="mx-auto max-w-3xl px-3 py-2 sm:px-4">
+      <div className="mx-auto max-w-3xl px-3 py-1 sm:px-4">
         {/* Row 1: Brand + Controls (never overlaps at 320px) */}
         <div className="flex items-center justify-between gap-2">
           <button
@@ -82,22 +82,19 @@ export function Header({
             className="flex min-w-0 shrink items-center gap-2 text-left"
           >
             <span
-              className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border-2 border-orange-300 bg-gradient-to-br from-orange-400 to-amber-500 text-xl shadow-xs sm:h-10 sm:w-10"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-orange-300 bg-gradient-to-br from-orange-400 to-amber-500 text-lg shadow-xs"
               aria-hidden="true"
             >
               🦊
             </span>
             <span className="min-w-0">
               <span className="flex items-center gap-1.5">
-                <span className="truncate text-base font-extrabold text-slate-900 sm:text-lg">
+                <span className="truncate text-sm font-extrabold text-slate-900 sm:text-base">
                   {t.appTitle}
                 </span>
                 <span className="hidden rounded bg-red-600 px-1 py-0.5 text-[10px] font-black text-white sm:inline">
                   {t.countryBadge}
                 </span>
-              </span>
-              <span className="hidden text-[11px] font-semibold text-amber-700 sm:block">
-                {activeModule.subtitle[lang]}
               </span>
             </span>
           </button>
@@ -106,7 +103,7 @@ export function Header({
             <button
               type="button"
               onClick={onToggleLang}
-              className="flex h-9 items-center justify-center rounded-xl border border-slate-300 bg-slate-100 px-2 text-xs font-extrabold text-slate-700 transition hover:bg-slate-200 active:scale-95 sm:px-2.5"
+              className="flex h-8 items-center justify-center rounded-xl border border-slate-300 bg-slate-100 px-2 text-xs font-extrabold text-slate-700 transition hover:bg-slate-200 active:scale-95 sm:px-2.5"
               aria-label="Toggle language"
             >
               {t.switchLangLabel}
@@ -118,7 +115,7 @@ export function Header({
               rel="noopener noreferrer"
               title={t.helpLabel}
               aria-label={t.helpLabel}
-              className="flex h-9 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-800 transition hover:bg-amber-100 active:scale-95 sm:w-9"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-800 transition hover:bg-amber-100 active:scale-95 sm:w-8"
             >
               <HelpCircle className="h-4 w-4" />
             </a>
@@ -126,7 +123,7 @@ export function Header({
             <button
               type="button"
               onClick={onToggleMode}
-              className={`flex h-9 items-center gap-1.5 rounded-xl px-2 text-xs font-bold text-white transition active:scale-95 sm:px-3 ${
+              className={`flex h-8 items-center gap-1.5 rounded-xl px-2 text-xs font-bold text-white transition active:scale-95 sm:px-3 ${
                 mode === 'parent'
                   ? 'bg-emerald-600 hover:bg-emerald-700'
                   : 'bg-slate-800 hover:bg-slate-900'
@@ -143,12 +140,12 @@ export function Header({
               </span>
             </button>
 
-            {user ? (
+            {user && syncStatus !== 'auth_expired' ? (
               <button
                 type="button"
                 onClick={onSignOut}
                 title={`${user.email ?? user.displayName ?? ''} — ${t.signOut}`}
-                className="flex h-9 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-rose-50 hover:text-rose-700 active:scale-95 sm:w-9"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-rose-50 hover:text-rose-700 active:scale-95"
                 aria-label={t.signOut}
               >
                 <LogOut className="h-4 w-4" />
@@ -157,20 +154,26 @@ export function Header({
               <button
                 type="button"
                 onClick={onSignIn}
-                title={t.signIn}
-                className="flex h-9 items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-2 text-xs font-bold text-sky-900 transition hover:bg-sky-100 active:scale-95 sm:px-2.5"
+                title={syncStatus === 'auth_expired' ? t.signInAgain : t.signIn}
+                className={`flex h-8 items-center gap-1 rounded-xl border px-2 text-xs font-bold transition active:scale-95 sm:px-2.5 ${
+                  syncStatus === 'auth_expired'
+                    ? 'border-rose-300 bg-rose-50 text-rose-900 hover:bg-rose-100'
+                    : 'border-sky-300 bg-sky-50 text-sky-900 hover:bg-sky-100'
+                }`}
               >
                 <LogIn className="h-3.5 w-3.5 shrink-0" />
-                <span className="hidden sm:inline">{t.signIn}</span>
+                <span className="hidden sm:inline">
+                  {syncStatus === 'auth_expired' ? t.signInAgain : t.signIn}
+                </span>
               </button>
             )}
           </div>
         </div>
 
-        {/* Row 2: Child selector + fixed grade badge + add + ALWAYS-VISIBLE stars & streak */}
-        <div className="mt-2 flex items-center justify-between gap-2 border-t border-amber-100 pt-2">
+        {/* Row 2: Child selector + add + ALWAYS-VISIBLE stars & streak */}
+        <div className="mt-1 flex items-center justify-between gap-2 border-t border-amber-100 pt-1">
           <div className="flex min-w-0 flex-1 items-center gap-1.5">
-            <div className="flex min-w-0 max-w-[230px] flex-1 items-center gap-1 rounded-xl border-2 border-sky-200 bg-sky-50 px-2 py-1 text-sky-950">
+            <div className="flex min-w-0 max-w-[230px] flex-1 items-center gap-1 rounded-xl border-2 border-sky-200 bg-sky-50 px-2 py-0.5 text-sky-950">
               <span className="shrink-0 text-sm" aria-hidden="true">
                 {selectedChild.avatar}
               </span>
@@ -201,25 +204,57 @@ export function Header({
               <Plus className="h-4 w-4" />
             </button>
 
-            <span
-              className="hidden items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold sm:inline-flex"
-              title={user ? (isSyncing ? t.syncingLabel : t.savedLabel) : t.guestBadge}
-            >
-              {user ? (
-                isSyncing ? (
-                  <Cloud className="h-3.5 w-3.5 animate-pulse text-amber-500" />
-                ) : (
-                  <Check className="h-3.5 w-3.5 text-emerald-600" />
-                )
-              ) : null}
+            {syncStatus === 'auth_expired' ? (
+              <button
+                type="button"
+                onClick={onSignIn}
+                className="hidden shrink-0 items-center gap-1 rounded-full border border-rose-300 bg-rose-50 px-2 py-0.5 text-[11px] font-bold text-rose-800 transition hover:bg-rose-100 active:scale-95 sm:inline-flex"
+                title={t.signInAgain}
+              >
+                <LogIn className="h-3 w-3 shrink-0" />
+                <span>{t.sessionExpiredLabel}</span>
+              </button>
+            ) : syncStatus === 'reconnecting' ? (
               <span
-                className={
-                  user ? (isSyncing ? 'text-amber-700' : 'text-emerald-700') : 'text-slate-500'
+                className="inline-flex shrink-0 items-center gap-1 rounded-full border border-amber-300 bg-amber-50 px-1.5 py-0.5 text-[11px] font-bold text-amber-800 sm:px-2"
+                title={t.reconnectingLabel}
+              >
+                <Cloud className="h-3.5 w-3.5 animate-pulse text-amber-600" />
+                <span className="hidden sm:inline">{t.reconnectingLabel}</span>
+              </span>
+            ) : (
+              <span
+                className="hidden items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold sm:inline-flex"
+                title={
+                  syncStatus === 'syncing'
+                    ? t.syncingLabel
+                    : syncStatus === 'synced'
+                      ? t.savedLabel
+                      : t.guestBadge
                 }
               >
-                {user ? (isSyncing ? t.syncingLabel : t.savedLabel) : t.guestBadge}
+                {syncStatus === 'syncing' ? (
+                  <Cloud className="h-3.5 w-3.5 animate-pulse text-amber-500" />
+                ) : syncStatus === 'synced' ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-600" />
+                ) : null}
+                <span
+                  className={
+                    syncStatus === 'syncing'
+                      ? 'text-amber-700'
+                      : syncStatus === 'synced'
+                        ? 'text-emerald-700'
+                        : 'text-slate-500'
+                  }
+                >
+                  {syncStatus === 'syncing'
+                    ? t.syncingLabel
+                    : syncStatus === 'synced'
+                      ? t.savedLabel
+                      : t.guestBadge}
+                </span>
               </span>
-            </span>
+            )}
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
@@ -227,14 +262,14 @@ export function Header({
               className="flex items-center gap-1 rounded-xl border-2 border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-black text-amber-900 sm:px-2.5 sm:text-sm"
               title={t.starsLabel}
             >
-              <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500 sm:h-4 sm:w-4" />
+              <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500" />
               <span>{selectedChild.stars}</span>
             </div>
             <div
               className="flex items-center gap-1 rounded-xl border-2 border-orange-300 bg-orange-100 px-2 py-0.5 text-xs font-black text-orange-900 sm:px-2.5 sm:text-sm"
               title={t.streakLabel}
             >
-              <Flame className="h-3.5 w-3.5 fill-orange-500 text-orange-600 sm:h-4 sm:w-4" />
+              <Flame className="h-3.5 w-3.5 fill-orange-500 text-orange-600" />
               <span>{selectedChild.streak}</span>
             </div>
           </div>

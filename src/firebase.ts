@@ -6,11 +6,15 @@ import {
   signOut as firebaseSignOut,
   type User,
 } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { initializeFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = initializeFirestore(
+  app,
+  { experimentalAutoDetectLongPolling: true },
+  firebaseConfig.firestoreDatabaseId
+);
 export const auth = getAuth(app);
 
 export enum OperationType {
@@ -36,11 +40,59 @@ export interface FirestoreErrorInfo {
   };
 }
 
-export function handleFirestoreError(
+export function getFirebaseErrorCode(error: unknown): string {
+  if (typeof error === 'object' && error !== null && 'code' in error) {
+    return String((error as { code: unknown }).code);
+  }
+  return '';
+}
+
+export function isFirestoreAuthError(error: unknown): boolean {
+  const code = getFirebaseErrorCode(error);
+  return code === 'unauthenticated' || code === 'permission-denied';
+}
+
+export function isInvalidAuthSessionError(error: unknown): boolean {
+  const code = getFirebaseErrorCode(error);
+  if (
+    code === 'auth/user-token-expired' ||
+    code === 'auth/invalid-user-token' ||
+    code === 'auth/user-disabled' ||
+    code === 'auth/user-not-found' ||
+    code === 'auth/token-expired' ||
+    code === 'auth/invalid-credential'
+  ) {
+    return true;
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    message.includes('INVALID_REFRESH_TOKEN') || message.includes('TOKEN_EXPIRED')
+  );
+}
+
+export async function verifyAuthSession(
+  forceRefresh = false
+): Promise<'valid' | 'expired' | 'offline'> {
+  if (!auth.currentUser) return 'expired';
+  try {
+    await auth.currentUser.getIdToken(forceRefresh);
+    return 'valid';
+  } catch (err: unknown) {
+    if (getFirebaseErrorCode(err) === 'auth/network-request-failed') {
+      return 'offline';
+    }
+    if (isInvalidAuthSessionError(err)) {
+      return 'expired';
+    }
+    return 'offline';
+  }
+}
+
+export function logFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null
-): never {
+): FirestoreErrorInfo {
   const u = auth.currentUser;
   const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
@@ -60,6 +112,15 @@ export function handleFirestoreError(
     },
   };
   console.error('Firestore Error: ', JSON.stringify(errInfo));
+  return errInfo;
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  const errInfo = logFirestoreError(error, operationType, path);
   throw new Error(JSON.stringify(errInfo));
 }
 

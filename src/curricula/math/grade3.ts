@@ -2215,10 +2215,6 @@ export const mathGrade3Module: CurriculumModule<G3ModuleConfig, G3CategoryKey> =
     de: '3. Klasse',
     en: '3rd Grade',
   },
-  subtitle: {
-    de: '3. Klasse • Lehrplan 21',
-    en: '3rd Grade • Swiss Lehrplan 21',
-  },
   hintButtonLabel: {
     de: 'Tipp & Rechenhilfe',
     en: 'Hint & Visual Aid',
