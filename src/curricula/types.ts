@@ -36,7 +36,6 @@ export interface CurriculumModule<TConfig = unknown, TTopic extends TopicKey = T
   zyklus: 1 | 2 | 3;
   subjectLabel: LocalizedString;
   gradeLabel: LocalizedString;
-  subtitle: LocalizedString;
   hintButtonLabel: LocalizedString;
   retryHintMessage: LocalizedString;
   topics: readonly TopicDefinition<TTopic>[];

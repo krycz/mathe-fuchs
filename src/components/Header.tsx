@@ -178,7 +178,7 @@ export function Header({
             <button
               type="button"
               onClick={() => setShowAddForm((prev) => !prev)}
-              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-xl border-2 border-sky-200 bg-white text-sky-700 transition hover:bg-sky-50 active:scale-95"
+              className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border-2 border-sky-200 bg-white text-sky-700 transition hover:bg-sky-50 active:scale-95"
               aria-label={t.addChildTitle}
               title={t.addChildTitle}
             >

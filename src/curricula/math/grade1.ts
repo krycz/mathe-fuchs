@@ -548,10 +548,6 @@ export const mathGrade1Module: CurriculumModule<G1ModuleConfig, G1CategoryKey> =
     de: '1. Klasse',
     en: '1st Grade',
   },
-  subtitle: {
-    de: '1. Klasse • Lehrplan 21',
-    en: '1st Grade • Swiss Lehrplan 21',
-  },
   hintButtonLabel: {
     de: 'Tipp & Zwanzigerfeld',
     en: 'Hint & 20-Frame',

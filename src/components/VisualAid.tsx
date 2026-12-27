@@ -682,7 +682,7 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
 
   if (visual.type === 'swissCoins') {
     return (
-      <div className="mx-auto w-full max-w-[380px] rounded-xl border-2 border-emerald-200 bg-emerald-50/80 p-2 shadow-sm sm:max-w-[440px] sm:rounded-2xl sm:p-2.5">
+      <div className="mx-auto w-full max-w-[380px] rounded-xl border-2 border-emerald-200 bg-emerald-50/80 p-2 shadow-sm sm:max-w-[440px] sm:rounded-2xl sm:p-2.5 md:w-[320px]">
         <div className="mb-1.5 text-center text-[11px] font-bold tracking-wide text-emerald-800 uppercase">
           {t.coinsLabel(visual.unit)}
         </div>
@@ -731,7 +731,7 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
                 Array.from({ length: visual.hundreds }, (_, i) => (
                   <span
                     key={i}
-                    className="flex h-5 w-5 items-center justify-center rounded border-2 border-emerald-600 bg-emerald-400/85 text-[8px] font-black text-emerald-950 shadow-2xs"
+                    className="flex h-5 min-w-[22px] items-center justify-center rounded border-2 border-emerald-600 bg-emerald-400/85 px-0.5 text-[8px] font-black text-emerald-950 shadow-2xs"
                   >
                     100
                   </span>
@@ -902,7 +902,7 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
     for (let r = 0; r < 10; r++) {
       if (r === 5) {
         cells.push(
-          <div key="row-gap" className="col-span-11 h-1" aria-hidden="true" />
+          <div key="row-gap" className="col-span-11 h-1 sm:h-1.5" aria-hidden="true" />
         );
       }
       for (let c = 0; c < 10; c++) {
@@ -928,7 +928,9 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
     return (
       <div className="mx-auto w-[162px] rounded-xl border-2 border-violet-200 bg-white p-1.5 shadow-sm sm:w-[195px] sm:rounded-2xl sm:p-2">
         <div className="mb-1 flex items-center justify-between gap-1 text-[9px] font-bold text-violet-800 uppercase sm:text-[10px]">
-          <span className="truncate">{t.hundredArrayLabel}</span>
+          <span className="truncate" title={t.hundredArrayLabel}>
+            {t.hundredArrayLabel}
+          </span>
           {showSecondary && (
             <span className="shrink-0 whitespace-nowrap rounded bg-violet-100 px-1 py-0.5 text-[9px] font-black text-violet-900 sm:px-1.5 sm:text-[10px]">
               {visual.rows} · {visual.cols}
@@ -1032,7 +1034,7 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
       return (
         <div
           key={idx}
-          className={`flex h-8 w-16 items-center justify-center rounded-lg border-2 text-sm font-black shadow-2xs sm:h-9 sm:w-20 sm:text-base ${
+          className={`flex h-8 w-16 shrink-0 items-center justify-center rounded-lg border-2 text-sm font-black shadow-2xs sm:h-9 sm:w-20 sm:text-base ${
             isTarget
               ? 'border-sky-500 bg-sky-100 text-sky-900 ring-2 ring-sky-300'
               : val
@@ -1046,7 +1048,7 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
     };
 
     return (
-      <div className="mx-auto w-full max-w-[340px] rounded-xl border-2 border-rose-200 bg-white p-2 shadow-sm sm:rounded-2xl sm:p-2.5 md:w-[250px]">
+      <div className="mx-auto w-full max-w-[340px] rounded-xl border-2 border-rose-200 bg-white p-2 shadow-sm sm:rounded-2xl sm:p-2.5 md:w-[276px]">
         <div className="mb-1 text-center text-[10px] font-bold tracking-wide text-rose-700 uppercase">
           {t.pyramidLabel}
         </div>
@@ -1106,12 +1108,12 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
         <div className="mb-1.5 text-center text-xs font-extrabold text-indigo-900">
           {visual.title[lang]}
         </div>
-        <div className="relative flex h-24 gap-2 pl-7 sm:h-28">
+        <div className="relative flex h-[104px] gap-2 pl-7 sm:h-28">
           {/* Horizontal grid lines & Y-axis labels */}
           <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
             {ticks.map((tick) => (
               <div key={tick} className="flex items-center gap-1.5">
-                <span className="w-5 text-right text-[10px] font-bold text-slate-500">
+                <span className="w-5 text-right text-[10px] leading-none font-bold text-slate-500">
                   {tick}
                 </span>
                 <div className="flex-1 border-b border-dashed border-slate-200" />
@@ -1120,7 +1122,7 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
           </div>
 
           {/* Bars */}
-          <div className="relative z-10 grid flex-1 grid-cols-4 items-end gap-2 pt-[6px] pb-[6px]">
+          <div className="relative z-10 grid flex-1 grid-cols-4 items-end gap-2 pt-[5px] pb-[5px]">
             {visual.bars.map((bar, idx) => {
               const pct = Math.min(100, Math.max(0, (bar.value / visual.maxY) * 100));
               return (

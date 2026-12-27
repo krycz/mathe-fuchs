@@ -254,20 +254,39 @@ export function PracticeView({
 
     if (resolvedEquation && resolvedEquation.includes('__')) {
       const [before, after] = resolvedEquation.split('__');
+      const isLongBlank = resolvedEquation.length > 16;
       return (
-        <div className="flex flex-wrap items-center justify-center gap-2 text-xl font-black text-slate-900 sm:gap-2.5 sm:text-3xl">
+        <div
+          className={`flex flex-wrap items-center justify-center font-black text-slate-900 ${
+            isLongBlank
+              ? 'gap-1.5 text-base sm:gap-2.5 sm:text-2xl'
+              : 'gap-2 text-xl sm:gap-2.5 sm:text-3xl'
+          }`}
+        >
           {before.trim() && (
-            <span className="rounded-xl border-2 border-amber-200 bg-amber-50/90 px-3 py-1 sm:rounded-2xl sm:px-3.5 sm:py-1.5">
+            <span
+              className={`rounded-xl border-2 border-amber-200 bg-amber-50/90 sm:rounded-2xl sm:px-3.5 sm:py-1.5 ${
+                isLongBlank ? 'px-2.5 py-0.5' : 'px-3 py-1'
+              }`}
+            >
               {before.trim()}
             </span>
           )}
           <span
-            className={`inline-flex min-w-[54px] items-center justify-center rounded-xl border-[3px] px-2.5 py-1 text-2xl font-black transition-colors sm:min-w-[68px] sm:rounded-2xl sm:px-3 sm:py-1.5 sm:text-3xl ${answerBoxClass()}`}
+            className={`inline-flex items-center justify-center rounded-xl border-[3px] font-black transition-colors sm:min-w-[68px] sm:rounded-2xl sm:px-3 sm:py-1.5 ${
+              isLongBlank
+                ? 'min-w-[46px] px-2 py-0.5 text-xl sm:text-2xl'
+                : 'min-w-[54px] px-2.5 py-1 text-2xl sm:text-3xl'
+            } ${answerBoxClass()}`}
           >
             {userInput || '?'}
           </span>
           {after.trim() && (
-            <span className="rounded-xl border-2 border-amber-200 bg-amber-50/90 px-3 py-1 sm:rounded-2xl sm:px-3.5 sm:py-1.5">
+            <span
+              className={`rounded-xl border-2 border-amber-200 bg-amber-50/90 sm:rounded-2xl sm:px-3.5 sm:py-1.5 ${
+                isLongBlank ? 'px-2.5 py-0.5' : 'px-3 py-1'
+              }`}
+            >
               {after.trim()}
             </span>
           )}
@@ -278,7 +297,10 @@ export function PracticeView({
     const leftExpression = resolvedEquation
       ? resolvedEquation.replace(/\s*=\s*\?$/, ' =')
       : '';
-    const isLongExpr = leftExpression.length > 14;
+    const isLongExpr =
+      leftExpression.length +
+        (problem.unitSuffix ? problem.unitSuffix.length + 1 : 0) >
+      14;
 
     return (
       <div
@@ -298,10 +320,10 @@ export function PracticeView({
           </span>
         )}
         <span
-          className={`inline-flex items-center justify-center rounded-xl border-[3px] font-black transition-colors sm:min-w-[68px] sm:rounded-2xl sm:px-3 sm:py-1.5 sm:text-3xl ${
+          className={`inline-flex items-center justify-center rounded-xl border-[3px] font-black transition-colors sm:min-w-[68px] sm:rounded-2xl sm:px-3 sm:py-1.5 ${
             isLongExpr
-              ? 'min-w-[46px] px-2 py-0.5 text-xl'
-              : 'min-w-[54px] px-2.5 py-1 text-2xl'
+              ? 'min-w-[46px] px-2 py-0.5 text-xl sm:text-2xl'
+              : 'min-w-[54px] px-2.5 py-1 text-2xl sm:text-3xl'
           } ${answerBoxClass()}`}
         >
           {userInput || '?'}
@@ -345,10 +367,7 @@ export function PracticeView({
     );
   };
 
-  const useSideBySide =
-    showVisual &&
-    problem.visual.type !== 'numberLine' &&
-    problem.visual.type !== 'swissMoneyMixed';
+  const equationNode = renderEquation();
 
   const retryBanner =
     feedback && isRetry ? (
@@ -361,6 +380,24 @@ export function PracticeView({
       </div>
     ) : null;
 
+  const useSideBySide =
+    showVisual &&
+    problem.visual.type !== 'numberLine' &&
+    problem.visual.type !== 'swissMoneyMixed' &&
+    Boolean(equationNode || retryBanner);
+
+  const visualNode = showVisual ? (
+    <div className={`animate-pop-in w-full${useSideBySide ? ' md:w-auto' : ''}`}>
+      <VisualAid
+        problemId={problem.id}
+        visual={problem.visual}
+        showSecondary={showSecondary}
+        lang={lang}
+        t={t}
+      />
+    </div>
+  ) : null;
+
   return (
     <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-1.5 px-2.5 py-1.5 sm:gap-2 sm:px-4 sm:py-2">
       {/* Top badges row */}
@@ -371,7 +408,9 @@ export function PracticeView({
             style={{ backgroundColor: catColor }}
             aria-hidden="true"
           />
-          <span className="truncate">{catCopy.short}</span>
+          <span className="truncate" title={catCopy.short}>
+            {catCopy.short}
+          </span>
         </div>
 
         <div className="flex shrink-0 items-center gap-1.5">
@@ -384,20 +423,22 @@ export function PracticeView({
                   (problem.visual.variant === 'symmetry' &&
                     Boolean(problem.visual.showAxesOnHint))));
             if (!hasOptionalHint || isSuccess) return null;
+            const fullHintLabel = showHint
+              ? t.hideHint
+              : activeModule.hintButtonLabel[lang];
             return (
               <button
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={onToggleHint}
-                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900 transition hover:bg-amber-200 active:scale-95 sm:px-2.5 sm:text-xs"
+                aria-label={fullHintLabel}
+                className="inline-flex min-h-[26px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-300 bg-amber-100 px-2 py-1 text-[11px] font-extrabold text-amber-900 transition hover:bg-amber-200 active:scale-95 sm:px-2.5 sm:text-xs"
               >
                 <Lightbulb className="h-3.5 w-3.5" />
                 <span className="sm:hidden">
                   {showHint ? t.hideHintShort : t.hintShort}
                 </span>
-                <span className="hidden sm:inline">
-                  {showHint ? t.hideHint : activeModule.hintButtonLabel[lang]}
-                </span>
+                <span className="hidden sm:inline">{fullHintLabel}</span>
               </button>
             );
           })()}
@@ -421,34 +462,16 @@ export function PracticeView({
 
         {useSideBySide ? (
           <div className="flex w-full flex-col items-center gap-1.5 md:grid md:grid-cols-[auto_1fr] md:items-center md:gap-x-5 md:gap-y-2">
-            <div className="animate-pop-in w-full md:w-auto">
-              <VisualAid
-                problemId={problem.id}
-                visual={problem.visual}
-                showSecondary={showSecondary}
-                lang={lang}
-                t={t}
-              />
-            </div>
+            {visualNode}
             <div className="flex w-full flex-col items-center gap-1.5 sm:gap-2.5">
-              {renderEquation()}
+              {equationNode}
               {retryBanner}
             </div>
           </div>
         ) : (
           <>
-            {showVisual && (
-              <div className="animate-pop-in w-full">
-                <VisualAid
-                  problemId={problem.id}
-                  visual={problem.visual}
-                  showSecondary={showSecondary}
-                  lang={lang}
-                  t={t}
-                />
-              </div>
-            )}
-            {renderEquation()}
+            {visualNode}
+            {equationNode}
             {retryBanner}
           </>
         )}
@@ -536,6 +559,11 @@ export function PracticeView({
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() =>
                     onSelectSlot(activeSlot === 'primary' ? 'secondary' : 'primary')
+                  }
+                  aria-label={
+                    activeSlot === 'primary'
+                      ? t.switchToRemainderBtn
+                      : t.switchToQuotientBtn
                   }
                   className="flex h-10 items-center justify-center whitespace-nowrap rounded-xl border-2 border-b-4 border-sky-300 bg-sky-50 px-2.5 text-xs font-extrabold text-sky-900 transition hover:bg-sky-100 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-12 sm:rounded-2xl sm:px-3 sm:text-sm"
                 >
