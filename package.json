@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
-    "start": "node server.js"
+    "start": "node server.js",
+    "screenshots": "node scripts/capture-screenshots.mjs"
   },
   "dependencies": {
     "express": "^4.21.2",
@@ -22,6 +23,7 @@
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",
     "eslint": "^9.0.0",
+    "playwright-core": "^1.66.1",
     "tailwindcss": "^4.0.0",
     "typescript": "^5.7.0",
     "vite": "^6.2.0"

@@ -7,6 +7,7 @@ export interface TranslationPack {
   parentControls: string;
   backToPractice: string;
   switchLangLabel: string;
+  helpLabel: string;
   signIn: string;
   signOut: string;
   savingSignInHint: string;
@@ -136,6 +137,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     parentControls: 'Elternbereich',
     backToPractice: 'Zurück zum Üben',
     switchLangLabel: 'EN',
+    helpLabel: 'Hilfe & Anleitung',
     signIn: 'Mit Google anmelden',
     signOut: 'Abmelden',
     savingSignInHint: 'Melde dich mit Google an, um Fortschritt & Einstellungen dauerhaft zu speichern.',
@@ -282,6 +284,7 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     parentControls: 'Parent Controls',
     backToPractice: 'Back to Practice',
     switchLangLabel: 'DE',
+    helpLabel: 'Help & Guide',
     signIn: 'Sign in with Google',
     signOut: 'Sign out',
     savingSignInHint: 'Sign in with Google to save progress and per-child settings permanently.',
