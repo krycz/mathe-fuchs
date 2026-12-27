@@ -31,17 +31,17 @@ npx eslint firestore.rules     # Lint Firestore security rules
 - `src/i18n.ts` — Complete `de` / `en` UI translations (`TRANSLATIONS`).
 - `src/types.ts` — Shared TypeScript domain models, topic keys, defaults, and `VisualAid` union.
 - `src/firebase.ts` — Firebase initialization, Google Sign-In helper, error reporting helper.
-- `scripts/capture-screenshots.mjs` — Automated Playwright script that captures `docs/images/{de,en}/*.png` against `ScreenshotFixtureApp`.
-- `server.js` — Express server serving `dist/` with long-cache `/assets` and `no-cache` SPA fallback.
+- `scripts/capture-screenshots.mjs` — Automated Playwright script that captures `public/help/images/{de,en}/*.png` against `ScreenshotFixtureApp`.
+- `server.js` — Express server serving `dist/` with long-cache `/assets`, `/help` redirect to `/help/de.html`, and `no-cache` HTML fallback.
 - `firebase-blueprint.json`, `firestore.rules` — Firestore data schema documentation and owner-scoped security rules.
-- `docs/USER_GUIDE.md`, `docs/USER_GUIDE.de.md` — End-user documentation (English & Swiss German).
-- `docs/images/de/`, `docs/images/en/` — Generated bilingual UI screenshots embedded in the user guides and `README.md`.
+- `public/help/de.html`, `public/help/en.html`, `public/help/styles.css`, `public/help/index.html` — Responsive bilingual HTML user guides served directly from the app at `/help/de.html` and `/help/en.html`.
+- `public/help/images/de/`, `public/help/images/en/` — Generated bilingual UI screenshots embedded in the HTML user guides and `README.md`.
 
 ## Mandatory Documentation Sync Rule
 
 **Keep user documentation in sync with every user-facing change.**
 
-Whenever you add, change, or remove any of the following, update **both** `docs/USER_GUIDE.md` and `docs/USER_GUIDE.de.md` in the **same change / PR**:
+Whenever you add, change, or remove any of the following, update **both** `public/help/en.html` and `public/help/de.html` in the **same change / PR**:
 - Practice flows, input types, or keyboard shortcuts.
 - Visual aids, hint behavior, scoring (stars/streaks), or praise messages.
 - Child profile management (avatars, name limits, adding/renaming/deleting).
@@ -53,15 +53,15 @@ Also update `README.md` whenever top-level features, supported grades/subjects, 
 
 ### Screenshots & Visual Verification
 
-1. Whenever UI layout, labels, visual aids, settings controls, or analytics change, run `bun run screenshots` to refresh `docs/images/de/` and `docs/images/en/`.
-2. **Visually inspect every updated screenshot** — do not rely solely on script exit code `0`. Verify that each image still captures the intended UI region cleanly with no unintended clipping, overlap, missing visual aids, blank states, or drift from the surrounding text and captions in `docs/USER_GUIDE*.md` and `README.md`.
-3. If a UI change moves sections, renames headings/selectors, or introduces a major new visual feature, update `src/dev/ScreenshotFixtureApp.tsx` and/or `scripts/capture-screenshots.mjs`, re-run `bun run screenshots`, and re-inspect the output.
+1. Whenever UI layout, labels, visual aids, settings controls, or analytics change, run `bun run screenshots` to refresh `public/help/images/de/` and `public/help/images/en/`.
+2. **Visually inspect every updated screenshot** — do not rely solely on script exit code `0`. Verify that each image still captures the intended UI region cleanly with no unintended clipping, overlap, missing visual aids, blank states, or drift from the surrounding text and captions in `public/help/{de,en}.html` and `README.md`.
+3. If a UI change moves sections, renames headings/selectors, or introduces a major new visual feature, update `src/dev/ScreenshotFixtureApp.tsx` and/or `scripts/capture-screenshots.mjs`, re-run `bun run screenshots`, and re-inspect the output. When modifying `public/help/styles.css` or HTML layout, verify the rendered guides at both desktop and mobile widths.
 4. Keep `src/dev/ScreenshotFixtureApp.tsx` strictly gated behind `import.meta.env.DEV` (dynamic import in `src/main.tsx`) so no mock/fixture code ever enters production builds.
 
-Guidelines for editing `docs/USER_GUIDE*.md`:
+Guidelines for editing `public/help/{de,en}.html`:
 - Write for **non-technical parents and children** — avoid internal file names, code identifiers, or Firestore/Cloud terminology.
-- Use **standard CommonMark/GFM** (no GitHub-only HTML hacks) so the exact same files can be imported and rendered inside the app later.
-- Keep section numbering and structure aligned between `docs/USER_GUIDE.md` and `docs/USER_GUIDE.de.md`.
+- Keep section numbering, anchor structure, and layout classes aligned between `public/help/en.html` and `public/help/de.html`.
+- Keep `public/help/de.html` in **Swiss Standard German (`de-CH`)** (`ss` instead of `ß`, `1'000`, `Fr.`/`Rp.`).
 - Match exact UI labels from `src/i18n.ts` and `src/curricula/math/`.
 
 ## Localization & Swiss Curriculum Conventions
@@ -92,5 +92,5 @@ Guidelines for editing `docs/USER_GUIDE*.md`:
 Before finishing a task, verify:
 1. `bun run build` succeeds with zero TypeScript or Vite errors.
 2. `npx eslint firestore.rules` passes (if `firestore.rules` was touched).
-3. `docs/USER_GUIDE.md` and `docs/USER_GUIDE.de.md` (and `README.md` if applicable) are updated to match any user-facing changes.
-4. When UI changed: `bun run screenshots` was run, every affected screenshot under `docs/images/{de,en}/` was visually inspected to confirm it still captures the intended content cleanly, and `ScreenshotFixtureApp` remains excluded from `dist/`.
+3. `public/help/en.html` and `public/help/de.html` (and `README.md` if applicable) are updated to match any user-facing changes.
+4. When UI changed: `bun run screenshots` was run, every affected screenshot under `public/help/images/{de,en}/` was visually inspected to confirm it still captures the intended content cleanly, and `ScreenshotFixtureApp` remains excluded from `dist/`.

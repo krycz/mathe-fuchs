@@ -8,7 +8,7 @@ import { chromium } from 'playwright-core';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const ROOT_DIR = path.resolve(__dirname, '..');
-const OUT_DIR = path.join(ROOT_DIR, 'docs', 'images');
+const OUT_DIR = path.join(ROOT_DIR, 'public', 'help', 'images');
 
 const VIEWPORT = { width: 680, height: 1600 };
 const DEVICE_SCALE_FACTOR = 2;
@@ -221,6 +221,7 @@ async function run() {
       const header = page.locator('header');
       const headerBox = await assertBox(header, 'header');
       await assertBox(header.locator('select'), 'child selector');
+      await assertBox(header.locator(`a[href="/help/${lang}.html"]`), 'help link');
       await assertBox(header.getByText('24', { exact: true }), 'stars badge (24)');
       await assertBox(header.getByText('5', { exact: true }), 'streak badge (5)');
       await assertBox(header.getByText(copy.saved, { exact: true }), 'saved indicator');

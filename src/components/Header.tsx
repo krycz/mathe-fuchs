@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Flame, LogIn, LogOut, Plus, Settings, Star, ArrowLeft, Check, Cloud } from 'lucide-react';
+import { Flame, HelpCircle, LogIn, LogOut, Plus, Settings, Star, ArrowLeft, Check, Cloud } from 'lucide-react';
 import type { User } from 'firebase/auth';
 import { CURRICULUM_LIST, getChildModule } from '../curricula/registry';
 import type { TranslationPack } from '../i18n';
@@ -102,20 +102,31 @@ export function Header({
             </span>
           </button>
 
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
             <button
               type="button"
               onClick={onToggleLang}
-              className="flex h-9 items-center justify-center rounded-xl border border-slate-300 bg-slate-100 px-2.5 text-xs font-extrabold text-slate-700 transition hover:bg-slate-200 active:scale-95"
+              className="flex h-9 items-center justify-center rounded-xl border border-slate-300 bg-slate-100 px-2 text-xs font-extrabold text-slate-700 transition hover:bg-slate-200 active:scale-95 sm:px-2.5"
               aria-label="Toggle language"
             >
               {t.switchLangLabel}
             </button>
 
+            <a
+              href={`/help/${lang}.html`}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={t.helpLabel}
+              aria-label={t.helpLabel}
+              className="flex h-9 w-8 shrink-0 items-center justify-center rounded-xl border border-amber-300 bg-amber-50 text-amber-800 transition hover:bg-amber-100 active:scale-95 sm:w-9"
+            >
+              <HelpCircle className="h-4 w-4" />
+            </a>
+
             <button
               type="button"
               onClick={onToggleMode}
-              className={`flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-bold text-white transition active:scale-95 sm:px-3 ${
+              className={`flex h-9 items-center gap-1.5 rounded-xl px-2 text-xs font-bold text-white transition active:scale-95 sm:px-3 ${
                 mode === 'parent'
                   ? 'bg-emerald-600 hover:bg-emerald-700'
                   : 'bg-slate-800 hover:bg-slate-900'
@@ -137,7 +148,7 @@ export function Header({
                 type="button"
                 onClick={onSignOut}
                 title={`${user.email ?? user.displayName ?? ''} — ${t.signOut}`}
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-rose-50 hover:text-rose-700 active:scale-95"
+                className="flex h-9 w-8 shrink-0 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-600 transition hover:bg-rose-50 hover:text-rose-700 active:scale-95 sm:w-9"
                 aria-label={t.signOut}
               >
                 <LogOut className="h-4 w-4" />
@@ -147,7 +158,7 @@ export function Header({
                 type="button"
                 onClick={onSignIn}
                 title={t.signIn}
-                className="flex h-9 items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-2.5 text-xs font-bold text-sky-900 transition hover:bg-sky-100 active:scale-95"
+                className="flex h-9 items-center gap-1 rounded-xl border border-sky-300 bg-sky-50 px-2 text-xs font-bold text-sky-900 transition hover:bg-sky-100 active:scale-95 sm:px-2.5"
               >
                 <LogIn className="h-3.5 w-3.5 shrink-0" />
                 <span className="hidden sm:inline">{t.signIn}</span>

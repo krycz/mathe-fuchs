@@ -18,11 +18,21 @@ app.use(
   })
 );
 
-// Serve remaining static files (manifest, icons)
+// Redirect bare /help path to the default Swiss German guide
+app.get(['/help', '/help/'], (_req, res) => {
+  res.redirect(302, '/help/de.html');
+});
+
+// Serve remaining static files (manifest, icons, help docs/images)
 app.use(
   express.static(distDir, {
     index: false,
     maxAge: '1h',
+    setHeaders(res, filePath) {
+      if (filePath.endsWith('.html')) {
+        res.setHeader('Cache-Control', 'no-cache');
+      }
+    },
   })
 );
 

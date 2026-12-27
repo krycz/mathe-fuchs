@@ -11,7 +11,7 @@ coverage/
 /src/
 /README.md
 /AGENTS.md
-/docs/
+/public/
 /scripts/
 /firestore.rules
 /firebase-blueprint.json
