@@ -1009,14 +1009,14 @@ export function App() {
 
       {/* Sign-in prompt banner for guest preview mode */}
       {authReady && !user && (
-        <div className="mx-auto mt-3 w-full max-w-3xl px-3 sm:px-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-sky-200 bg-sky-50/95 px-3.5 py-2.5 text-xs text-sky-950 shadow-xs sm:text-sm">
-            <span className="font-semibold">{t.guestPrompt}</span>
-            <div className="flex flex-wrap items-center gap-2">
+        <div className="mx-auto mt-1.5 w-full max-w-3xl px-2.5 sm:mt-2 sm:px-4">
+          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 rounded-xl border border-sky-200 bg-sky-50/95 px-2.5 py-1.5 text-[11px] leading-tight text-sky-950 shadow-xs sm:flex-nowrap sm:px-3 sm:text-xs">
+            <span className="min-w-[160px] flex-1 font-semibold">{t.guestPrompt}</span>
+            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={handleSignInClick}
-                className="inline-flex items-center gap-1.5 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-extrabold text-white transition hover:bg-sky-700 active:scale-95"
+                className="inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-sky-700 active:scale-95 sm:rounded-xl sm:text-xs"
               >
                 <LogIn className="h-3.5 w-3.5" />
                 <span>{t.signIn}</span>
@@ -1026,7 +1026,7 @@ export function App() {
                   href={getStandaloneUrl()}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-xs font-extrabold text-sky-900 hover:bg-sky-100"
+                  className="inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-sky-900 hover:bg-sky-100 sm:rounded-xl sm:text-xs"
                 >
                   <ExternalLink className="h-3.5 w-3.5" />
                   <span>{t.openInBrowser}</span>
