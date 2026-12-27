@@ -6,7 +6,8 @@ Instructions for AI coding agents and contributors working in **Mathe-Fuchs**.
 
 - **App:** Mathe-Fuchs (Swiss **Lehrplan 21** math practice PWA, React 19 + TypeScript + Vite + Tailwind CSS v4 + Firebase Auth/Firestore + Express static server).
 - **Production URL:** `https://mathe-fuchs.cloud.run`
-- **GCP / Firebase:** Project `mathe-fuchs-ch`, Firestore database `mathe-fuchs-db`, Cloud Run service `mathe-fuchs` (`us-east1`).
+- **Staging URL:** `https://mathe-fuchs-stage.cloud.run`
+- **GCP / Firebase:** Project `mathe-fuchs-ch`, Firestore database `mathe-fuchs-db` (shared by production and staging), Cloud Run services `mathe-fuchs` (production) and `mathe-fuchs-staging` (staging) in `us-east1`.
 
 ## Commands
 
@@ -49,7 +50,7 @@ Whenever you add, change, or remove any of the following, update **both** `publi
 - Parent Controls settings, analytics KPIs/charts/weak-spot thresholds, or CSV/TSV export columns.
 - Authentication, guest/preview mode, sync status indicators, retry behavior, or offline/PWA tips.
 
-Also update `README.md` whenever top-level features, supported grades/subjects, setup commands, or the production URL change.
+Also update `README.md` whenever top-level features, supported grades/subjects, setup commands, or the production/staging URLs change.
 
 ### Screenshots & Visual Verification
 
@@ -86,6 +87,13 @@ Guidelines for editing `public/help/{de,en}.html`:
 - **Grade lock:** Grade/curriculum changes belong strictly inside `ParentPanel.tsx` so children cannot accidentally change grades during practice.
 - **Export sanitization:** Preserve `sanitizeExportCell` in `src/components/ParentPanel.tsx` to prevent spreadsheet formula injection in CSV/TSV exports.
 - **Config hygiene:** Do not commit secrets or unintentionally modify `firebase-applet-config.json` or `.firebaserc`.
+
+## Staging & Deployment
+
+- **Side-by-side PR testing:** Deploy PR branches to Cloud Run service `mathe-fuchs-staging` (`https://mathe-fuchs-stage.cloud.run`, `us-east1`) to verify changes alongside production (`mathe-fuchs` / `https://mathe-fuchs.cloud.run`) before merging.
+- **Shared Firebase backend:** Staging shares Firestore database `mathe-fuchs-db` and Firebase Auth (`mathe-fuchs-ch`) with production. Keep schema and security-rule changes backwards-compatible, and avoid destructive data mutations during staging tests.
+- **Firebase Auth domains:** Whenever updating authorized redirect URIs (`gcloud alpha firebase auth providers enable`), preserve **both** production and staging domains (`mathe-fuchs.cloud.run`, `mathe-fuchs-stage.cloud.run`, their `.run.app` URLs, and `localhost`).
+- **Keep staging provisioned:** Leave `mathe-fuchs-staging` and `mathe-fuchs-stage.cloud.run` running after merging PRs — Cloud Run scales to zero when idle and the service is reused for future PR previews.
 
 ## Definition of Done
 

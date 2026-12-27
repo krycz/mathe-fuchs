@@ -60,6 +60,7 @@ npm start
 ## Security Rules & Deployment
 
 - Production URL: [https://mathe-fuchs.cloud.run](https://mathe-fuchs.cloud.run) (Google Cloud Run service `mathe-fuchs` in `us-east1`)
+- Staging URL: [https://mathe-fuchs-stage.cloud.run](https://mathe-fuchs-stage.cloud.run) (Google Cloud Run service `mathe-fuchs-staging` in `us-east1`, for side-by-side PR testing before merging to production; shares Firestore database `mathe-fuchs-db` with production)
 - Firestore schema blueprint: `firebase-blueprint.json`
 - Firestore security rules: `firestore.rules` (release with `gcloud alpha firebase security-rules release`)
 - Deployed to Google Cloud Run via `gcloud alpha run deploy`.
