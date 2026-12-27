@@ -13,6 +13,10 @@ export interface TranslationPack {
   openInBrowser: string;
   savedLabel: string;
   syncingLabel: string;
+  reconnectingLabel: string;
+  sessionExpiredLabel: string;
+  sessionExpiredPrompt: string;
+  signInAgain: string;
   guestBadge: string;
   guestPrompt: string;
   childSelectorAria: string;
@@ -138,6 +142,11 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     openInBrowser: 'Im Browser öffnen zum Anmelden',
     savedLabel: 'Gespeichert',
     syncingLabel: 'Speichert …',
+    reconnectingLabel: 'Verbinde …',
+    sessionExpiredLabel: 'Anmeldung abgelaufen',
+    sessionExpiredPrompt:
+      'Deine Anmeldung ist abgelaufen. Melde dich erneut mit Google an, damit alle Ergebnisse gespeichert und aktuell angezeigt werden.',
+    signInAgain: 'Erneut anmelden',
     guestBadge: 'Gastmodus',
     guestPrompt: 'Zum Speichern von Ergebnissen und Kind-Einstellungen kurz mit Google anmelden.',
     childSelectorAria: 'Kind auswählen',
@@ -279,6 +288,11 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     openInBrowser: 'Open in Browser to Sign In',
     savedLabel: 'Saved',
     syncingLabel: 'Saving …',
+    reconnectingLabel: 'Reconnecting …',
+    sessionExpiredLabel: 'Session expired',
+    sessionExpiredPrompt:
+      'Your sign-in session expired. Sign in with Google again so all results are saved and displayed accurately.',
+    signInAgain: 'Sign in again',
     guestBadge: 'Preview',
     guestPrompt: 'Sign in with Google to save results and per-child settings across devices.',
     childSelectorAria: 'Select child',
