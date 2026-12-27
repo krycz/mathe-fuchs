@@ -188,7 +188,7 @@ export function PracticeView({
     if (problem.inputType === 'choice') {
       if (!resolvedEquation) return null;
       return (
-        <div className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-4 py-2 text-center text-2xl font-black text-slate-900 sm:text-3xl">
+        <div className="rounded-xl border-2 border-amber-200 bg-amber-50/90 px-3 py-1.5 text-center text-xl font-black text-slate-900 sm:text-2xl">
           {resolvedEquation}
         </div>
       );
@@ -196,16 +196,16 @@ export function PracticeView({
 
     if (problem.inputType === 'compare') {
       return (
-        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-3">
-          <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-4 py-2 text-2xl font-black text-slate-900 sm:text-4xl">
+        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
+          <span className="rounded-xl border-2 border-amber-200 bg-amber-50/90 px-3 py-1 text-xl font-black text-slate-900 sm:rounded-2xl sm:px-3.5 sm:py-1.5 sm:text-3xl">
             {problem.leftLabel}
           </span>
           <span
-            className={`inline-flex min-w-[60px] items-center justify-center rounded-2xl border-[3px] px-3 py-2 text-3xl font-black transition-colors sm:min-w-[72px] sm:border-4 sm:text-4xl ${answerBoxClass()}`}
+            className={`inline-flex min-w-[54px] items-center justify-center rounded-xl border-[3px] px-2.5 py-1 text-2xl font-black transition-colors sm:min-w-[68px] sm:rounded-2xl sm:px-3 sm:py-1.5 sm:text-3xl ${answerBoxClass()}`}
           >
             {userInput || '?'}
           </span>
-          <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-4 py-2 text-2xl font-black text-slate-900 sm:text-4xl">
+          <span className="rounded-xl border-2 border-amber-200 bg-amber-50/90 px-3 py-1 text-xl font-black text-slate-900 sm:rounded-2xl sm:px-3.5 sm:py-1.5 sm:text-3xl">
             {problem.rightLabel}
           </span>
         </div>
@@ -215,9 +215,9 @@ export function PracticeView({
     if (problem.inputType === 'quotientRemainder') {
       const leftExpr = (resolvedEquation ?? '').replace(/\s*=\s*\?$/, ' =');
       return (
-        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
+        <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
           {leftExpr && (
-            <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-3.5 py-2 text-2xl font-black text-slate-900 sm:text-4xl">
+            <span className="rounded-xl border-2 border-amber-200 bg-amber-50/90 px-3 py-1 text-xl font-black text-slate-900 sm:rounded-2xl sm:px-3.5 sm:py-1.5 sm:text-3xl">
               {leftExpr}
             </span>
           )}
@@ -227,13 +227,13 @@ export function PracticeView({
             onClick={() => !isSuccess && onSelectSlot('primary')}
             aria-label={t.quotientLabel}
             aria-pressed={activeSlot === 'primary'}
-            className={`inline-flex min-w-[64px] items-center justify-center rounded-2xl border-[3px] px-3 py-2 text-2xl font-black transition sm:min-w-[80px] sm:border-4 sm:text-4xl ${answerBoxClass(
+            className={`inline-flex min-w-[54px] items-center justify-center rounded-xl border-[3px] px-2.5 py-1 text-2xl font-black transition sm:min-w-[68px] sm:rounded-2xl sm:px-3 sm:py-1.5 sm:text-3xl ${answerBoxClass(
               activeSlot === 'primary'
             )}`}
           >
             {userInput || '?'}
           </button>
-          <span className="text-lg font-extrabold text-slate-600 sm:text-2xl">
+          <span className="text-base font-extrabold text-slate-600 sm:text-xl">
             {t.remainderLabel}
           </span>
           <button
@@ -242,7 +242,7 @@ export function PracticeView({
             onClick={() => !isSuccess && onSelectSlot('secondary')}
             aria-label={t.remainderLabel}
             aria-pressed={activeSlot === 'secondary'}
-            className={`inline-flex min-w-[58px] items-center justify-center rounded-2xl border-[3px] px-3 py-2 text-2xl font-black transition sm:min-w-[72px] sm:border-4 sm:text-4xl ${answerBoxClass(
+            className={`inline-flex min-w-[54px] items-center justify-center rounded-xl border-[3px] px-2.5 py-1 text-2xl font-black transition sm:min-w-[68px] sm:rounded-2xl sm:px-3 sm:py-1.5 sm:text-3xl ${answerBoxClass(
               activeSlot === 'secondary'
             )}`}
           >
@@ -255,19 +255,19 @@ export function PracticeView({
     if (resolvedEquation && resolvedEquation.includes('__')) {
       const [before, after] = resolvedEquation.split('__');
       return (
-        <div className="flex flex-wrap items-center justify-center gap-2 text-2xl font-black text-slate-900 sm:gap-3 sm:text-4xl">
+        <div className="flex flex-wrap items-center justify-center gap-2 text-xl font-black text-slate-900 sm:gap-2.5 sm:text-3xl">
           {before.trim() && (
-            <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-3 py-2">
+            <span className="rounded-xl border-2 border-amber-200 bg-amber-50/90 px-3 py-1 sm:rounded-2xl sm:px-3.5 sm:py-1.5">
               {before.trim()}
             </span>
           )}
           <span
-            className={`inline-flex min-w-[68px] items-center justify-center rounded-2xl border-[3px] px-3 py-2 text-3xl font-black transition-colors sm:min-w-[84px] sm:border-4 sm:text-4xl ${answerBoxClass()}`}
+            className={`inline-flex min-w-[54px] items-center justify-center rounded-xl border-[3px] px-2.5 py-1 text-2xl font-black transition-colors sm:min-w-[68px] sm:rounded-2xl sm:px-3 sm:py-1.5 sm:text-3xl ${answerBoxClass()}`}
           >
             {userInput || '?'}
           </span>
           {after.trim() && (
-            <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-3 py-2">
+            <span className="rounded-xl border-2 border-amber-200 bg-amber-50/90 px-3 py-1 sm:rounded-2xl sm:px-3.5 sm:py-1.5">
               {after.trim()}
             </span>
           )}
@@ -278,21 +278,40 @@ export function PracticeView({
     const leftExpression = resolvedEquation
       ? resolvedEquation.replace(/\s*=\s*\?$/, ' =')
       : '';
+    const isLongExpr = leftExpression.length > 14;
 
     return (
-      <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+      <div
+        className={`flex flex-wrap items-center justify-center ${
+          isLongExpr ? 'gap-1.5 sm:gap-2.5' : 'gap-2 sm:gap-2.5'
+        }`}
+      >
         {leftExpression && (
-          <span className="rounded-2xl border-2 border-amber-200 bg-amber-50/90 px-4 py-2 text-2xl font-black text-slate-900 sm:text-4xl">
+          <span
+            className={`rounded-xl border-2 border-amber-200 bg-amber-50/90 font-black text-slate-900 sm:rounded-2xl sm:px-3.5 sm:py-1.5 ${
+              isLongExpr
+                ? 'px-2.5 py-0.5 text-base sm:text-2xl'
+                : 'px-3 py-1 text-xl sm:text-3xl'
+            }`}
+          >
             {leftExpression}
           </span>
         )}
         <span
-          className={`inline-flex min-w-[78px] items-center justify-center rounded-2xl border-[3px] px-4 py-2 text-3xl font-black transition-colors sm:min-w-[96px] sm:border-4 sm:text-4xl ${answerBoxClass()}`}
+          className={`inline-flex items-center justify-center rounded-xl border-[3px] font-black transition-colors sm:min-w-[68px] sm:rounded-2xl sm:px-3 sm:py-1.5 sm:text-3xl ${
+            isLongExpr
+              ? 'min-w-[46px] px-2 py-0.5 text-xl'
+              : 'min-w-[54px] px-2.5 py-1 text-2xl'
+          } ${answerBoxClass()}`}
         >
           {userInput || '?'}
         </span>
         {problem.unitSuffix && (
-          <span className="text-xl font-black text-slate-700 sm:text-2xl">
+          <span
+            className={`font-extrabold text-slate-700 sm:text-xl ${
+              isLongExpr ? 'text-sm' : 'text-base'
+            }`}
+          >
             {problem.unitSuffix}
           </span>
         )}
@@ -300,25 +319,62 @@ export function PracticeView({
     );
   };
 
+  const renderSuccessBar = (className = '') => {
+    if (!feedback || !isSuccess) return null;
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className={`animate-pop-in flex w-full flex-col items-center justify-between gap-2 rounded-xl border-2 border-emerald-400 bg-emerald-50 px-3.5 py-2.5 text-center text-emerald-900 sm:flex-row sm:rounded-2xl sm:px-4 sm:text-left ${className}`}
+      >
+        <div>
+          <p className="text-sm font-extrabold sm:text-base">{feedback.message}</p>
+          {feedback.bonus && (
+            <p className="text-xs font-bold text-emerald-700">{feedback.bonus}</p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onNextProblem}
+          className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-extrabold text-white shadow-sm transition hover:bg-emerald-700 active:scale-95"
+        >
+          <span>{t.nextBtn}</span>
+          <ArrowRight className="h-4 w-4" />
+        </button>
+      </div>
+    );
+  };
+
+  const useSideBySide =
+    showVisual &&
+    problem.visual.type !== 'numberLine' &&
+    problem.visual.type !== 'swissMoneyMixed';
+
+  const retryBanner =
+    feedback && isRetry ? (
+      <div
+        role="status"
+        aria-live="polite"
+        className="animate-pop-in w-full rounded-xl border-2 border-amber-400 bg-amber-50 px-2.5 py-1 text-center text-[11px] leading-tight font-extrabold text-amber-900 sm:px-3 sm:py-1.5 sm:text-xs"
+      >
+        {feedback.message}
+      </div>
+    ) : null;
+
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-3 px-3 py-3 sm:px-4 sm:py-4">
+    <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col gap-1.5 px-2.5 py-1.5 sm:gap-2 sm:px-4 sm:py-2">
       {/* Top badges row */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <span className="rounded-full border border-orange-200 bg-orange-100 px-2.5 py-1 text-xs font-extrabold text-orange-950">
-            {activeModule.gradeLabel[lang]}
-          </span>
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-amber-200 bg-white px-3 py-1 text-xs font-extrabold text-slate-700 shadow-xs">
-            <span
-              className="h-2.5 w-2.5 rounded-full"
-              style={{ backgroundColor: catColor }}
-              aria-hidden="true"
-            />
-            <span>{catCopy.short}</span>
-          </div>
+      <div className="flex flex-nowrap items-center justify-between gap-1.5">
+        <div className="inline-flex min-w-0 items-center gap-1 rounded-full border border-amber-200 bg-white px-2 py-0.5 text-[11px] font-extrabold text-slate-700 shadow-xs sm:gap-1.5 sm:px-2.5 sm:text-xs">
+          <span
+            className="h-2.5 w-2.5 shrink-0 rounded-full"
+            style={{ backgroundColor: catColor }}
+            aria-hidden="true"
+          />
+          <span className="truncate">{catCopy.short}</span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           {(() => {
             const hasOptionalHint =
               !problem.visual.alwaysShow ||
@@ -333,136 +389,116 @@ export function PracticeView({
                 type="button"
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={onToggleHint}
-                className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-3 py-1 text-xs font-extrabold text-amber-900 transition hover:bg-amber-200 active:scale-95"
+                className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-300 bg-amber-100 px-2 py-0.5 text-[11px] font-extrabold text-amber-900 transition hover:bg-amber-200 active:scale-95 sm:px-2.5 sm:text-xs"
               >
                 <Lightbulb className="h-3.5 w-3.5" />
-                <span>
+                <span className="sm:hidden">
+                  {showHint ? t.hideHintShort : t.hintShort}
+                </span>
+                <span className="hidden sm:inline">
                   {showHint ? t.hideHint : activeModule.hintButtonLabel[lang]}
                 </span>
               </button>
             );
           })()}
-          <span className="rounded-full border border-sky-200 bg-sky-100 px-3 py-1 text-xs font-extrabold text-sky-900">
+          <span className="shrink-0 whitespace-nowrap rounded-full border border-sky-200 bg-sky-100 px-2 py-0.5 text-[11px] font-extrabold text-sky-900 sm:px-2.5 sm:text-xs">
             {t.levelBadge(problem.difficulty)}
           </span>
         </div>
       </div>
 
       {/* Main problem card */}
-      <section className="flex flex-col items-center gap-4 rounded-3xl border-[3px] border-amber-200/90 bg-white p-4 shadow-sm sm:border-4 sm:p-6">
-        <p className="text-center text-sm font-bold text-slate-600 sm:text-base">
+      <section className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-amber-200/90 bg-white p-2.5 shadow-sm sm:gap-2.5 sm:rounded-3xl sm:border-[3px] sm:p-4">
+        <p className="text-center text-xs leading-snug font-bold text-slate-600 sm:text-sm">
           {problem.prompt[lang]}
         </p>
 
         {problem.storyText && (
-          <div className="w-full max-w-xl rounded-2xl border-2 border-indigo-200 bg-indigo-50/70 px-4 py-3 text-center text-sm leading-relaxed font-bold text-slate-800 sm:text-base">
+          <div className="w-full max-w-xl rounded-xl border-2 border-indigo-200 bg-indigo-50/70 px-3 py-2 text-center text-xs leading-snug font-bold text-slate-800 sm:rounded-2xl sm:px-3.5 sm:text-sm">
             {problem.storyText[lang]}
           </div>
         )}
 
-        {showVisual && (
-          <div className="animate-pop-in w-full">
-            <VisualAid
-              problemId={problem.id}
-              visual={problem.visual}
-              showSecondary={showSecondary}
-              lang={lang}
-              t={t}
-            />
-          </div>
-        )}
-
-        {renderEquation() && <div className="py-1">{renderEquation()}</div>}
-
-        {/* Feedback banner */}
-        {feedback && (
-          <div
-            role="status"
-            aria-live="polite"
-            className={`animate-pop-in flex w-full flex-col items-center justify-between gap-2 rounded-2xl border-2 px-4 py-3 text-center sm:flex-row sm:text-left ${
-              isSuccess
-                ? 'border-emerald-400 bg-emerald-50 text-emerald-900'
-                : 'border-amber-400 bg-amber-50 text-amber-900'
-            }`}
-          >
-            <div>
-              <p className="text-sm font-extrabold sm:text-base">{feedback.message}</p>
-              {feedback.bonus && (
-                <p className="text-xs font-bold text-emerald-700">{feedback.bonus}</p>
-              )}
+        {useSideBySide ? (
+          <div className="flex w-full flex-col items-center gap-1.5 md:grid md:grid-cols-[auto_1fr] md:items-center md:gap-x-5 md:gap-y-2">
+            <div className="animate-pop-in w-full md:w-auto">
+              <VisualAid
+                problemId={problem.id}
+                visual={problem.visual}
+                showSecondary={showSecondary}
+                lang={lang}
+                t={t}
+              />
             </div>
-            {isSuccess && (
-              <button
-                type="button"
-                onClick={onNextProblem}
-                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-extrabold text-white shadow-sm transition hover:bg-emerald-700 active:scale-95"
-              >
-                <span>{t.nextBtn}</span>
-                <ArrowRight className="h-4 w-4" />
-              </button>
-            )}
+            <div className="flex w-full flex-col items-center gap-1.5 sm:gap-2.5">
+              {renderEquation()}
+              {retryBanner}
+            </div>
           </div>
+        ) : (
+          <>
+            {showVisual && (
+              <div className="animate-pop-in w-full">
+                <VisualAid
+                  problemId={problem.id}
+                  visual={problem.visual}
+                  showSecondary={showSecondary}
+                  lang={lang}
+                  t={t}
+                />
+              </div>
+            )}
+            {renderEquation()}
+            {retryBanner}
+          </>
         )}
       </section>
 
-      {/* Tactile Keypad / Choice Controls */}
-      <section className="safe-bottom rounded-3xl border-2 border-slate-200 bg-white/95 p-3 shadow-sm sm:p-4">
-        {problem.inputType === 'compare' ? (
-          <div className="grid grid-cols-3 gap-2.5 sm:gap-3">
+      {/* Tactile Keypad / Choice Controls / Success Action */}
+      <section className="safe-bottom rounded-2xl border-2 border-slate-200 bg-white/95 p-1.5 shadow-sm sm:rounded-3xl sm:p-2">
+        {isSuccess && problem.inputType !== 'choice' ? (
+          renderSuccessBar()
+        ) : problem.inputType === 'compare' ? (
+          <div className="grid grid-cols-3 gap-2">
             {(['<', '=', '>'] as const).map((sign) => (
               <button
                 key={sign}
                 type="button"
                 disabled={isSuccess || submitting}
                 onClick={() => onSubmitAnswer(sign)}
-                className="flex h-16 items-center justify-center rounded-2xl border-2 border-b-4 border-sky-300 bg-gradient-to-b from-sky-50 to-sky-100 text-3xl font-black text-sky-900 transition hover:from-sky-100 hover:to-sky-200 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-20 sm:text-4xl"
+                className="flex h-12 items-center justify-center rounded-xl border-2 border-b-4 border-sky-300 bg-gradient-to-b from-sky-50 to-sky-100 text-2xl font-black text-sky-900 transition hover:from-sky-100 hover:to-sky-200 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-14 sm:rounded-2xl sm:text-3xl"
               >
                 {sign}
               </button>
             ))}
           </div>
         ) : problem.inputType === 'choice' && problem.choices ? (
-          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-            {problem.choices.map((opt) => {
-              const selected = userInput === opt.value;
-              return (
-                <button
-                  key={opt.value}
-                  type="button"
-                  disabled={isSuccess || submitting}
-                  onClick={() => onSubmitAnswer(opt.value)}
-                  className={`flex min-h-[56px] items-center justify-center rounded-2xl border-2 border-b-4 px-3 py-2.5 text-center text-base font-black transition active:translate-y-0.5 active:border-b-2 disabled:opacity-55 sm:min-h-[64px] sm:text-lg ${
-                    selected && isSuccess
-                      ? 'border-emerald-500 bg-emerald-100 text-emerald-900'
-                      : 'border-sky-300 bg-gradient-to-b from-sky-50 to-sky-100 text-sky-950 hover:from-sky-100 hover:to-sky-200'
-                  }`}
-                >
-                  {opt.label[lang]}
-                </button>
-              );
-            })}
-          </div>
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              {problem.choices.map((opt) => {
+                const selected = userInput === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    disabled={isSuccess || submitting}
+                    onClick={() => onSubmitAnswer(opt.value)}
+                    className={`flex min-h-[44px] items-center justify-center rounded-xl border-2 border-b-4 px-2.5 py-1.5 text-center text-sm font-black transition active:translate-y-0.5 active:border-b-2 disabled:opacity-55 sm:min-h-[50px] sm:rounded-2xl sm:text-base ${
+                      selected && isSuccess
+                        ? 'border-emerald-500 bg-emerald-100 text-emerald-900'
+                        : 'border-sky-300 bg-gradient-to-b from-sky-50 to-sky-100 text-sky-950 hover:from-sky-100 hover:to-sky-200'
+                    }`}
+                  >
+                    {opt.label[lang]}
+                  </button>
+                );
+              })}
+            </div>
+            {isSuccess && renderSuccessBar('mt-2')}
+          </>
         ) : (
-          <div className="flex flex-col gap-2 sm:gap-2.5">
-            {problem.inputType === 'quotientRemainder' && (
-              <div className="flex items-center justify-center gap-2">
-                <button
-                  type="button"
-                  disabled={isSuccess || submitting}
-                  onMouseDown={(e) => e.preventDefault()}
-                  onClick={() =>
-                    onSelectSlot(activeSlot === 'primary' ? 'secondary' : 'primary')
-                  }
-                  className="rounded-xl border border-sky-300 bg-sky-50 px-3 py-1 text-xs font-extrabold text-sky-900 hover:bg-sky-100 disabled:opacity-50"
-                >
-                  {activeSlot === 'primary'
-                    ? t.switchToRemainderBtn
-                    : t.switchToQuotientBtn}
-                </button>
-              </div>
-            )}
-
-            <div className="grid grid-cols-5 gap-2">
+          <div className="flex flex-col gap-1 sm:gap-1.5">
+            <div className="grid grid-cols-5 gap-1 sm:gap-2">
               {['1', '2', '3', '4', '5', '6', '7', '8', '9', '0'].map((digit) => (
                 <button
                   key={digit}
@@ -470,28 +506,56 @@ export function PracticeView({
                   disabled={isSuccess || submitting}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => onDigit(digit)}
-                  className="flex h-12 items-center justify-center rounded-2xl border-2 border-b-4 border-slate-300 bg-slate-50 text-xl font-black text-slate-800 transition hover:bg-sky-50 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-14 sm:text-2xl"
+                  className="flex h-10 items-center justify-center rounded-xl border-2 border-b-4 border-slate-300 bg-slate-50 text-base font-black text-slate-800 transition hover:bg-sky-50 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-12 sm:rounded-2xl sm:text-xl"
                 >
                   {digit}
                 </button>
               ))}
             </div>
-            <div className="grid grid-cols-2 gap-2">
+            <div
+              className={`grid gap-1.5 sm:gap-2 ${
+                problem.inputType === 'quotientRemainder'
+                  ? 'grid-cols-[1fr_auto_1fr]'
+                  : 'grid-cols-2'
+              }`}
+            >
               <button
                 type="button"
                 disabled={isSuccess || submitting}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={onBackspace}
-                className="flex h-12 items-center justify-center gap-1.5 rounded-2xl border-2 border-b-4 border-rose-300 bg-rose-100 px-3 text-sm font-extrabold text-rose-800 transition hover:bg-rose-200 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-14 sm:text-base"
+                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border-2 border-b-4 border-rose-300 bg-rose-100 px-3 text-xs font-extrabold text-rose-800 transition hover:bg-rose-200 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-12 sm:rounded-2xl sm:text-base"
               >
                 <Delete className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" />
                 <span>{t.clearBtn}</span>
               </button>
+              {problem.inputType === 'quotientRemainder' && (
+                <button
+                  type="button"
+                  disabled={isSuccess || submitting}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() =>
+                    onSelectSlot(activeSlot === 'primary' ? 'secondary' : 'primary')
+                  }
+                  className="flex h-10 items-center justify-center whitespace-nowrap rounded-xl border-2 border-b-4 border-sky-300 bg-sky-50 px-2.5 text-xs font-extrabold text-sky-900 transition hover:bg-sky-100 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-12 sm:rounded-2xl sm:px-3 sm:text-sm"
+                >
+                  <span className="sm:hidden">
+                    {activeSlot === 'primary'
+                      ? t.switchToRemainderShort
+                      : t.switchToQuotientShort}
+                  </span>
+                  <span className="hidden sm:inline">
+                    {activeSlot === 'primary'
+                      ? t.switchToRemainderBtn
+                      : t.switchToQuotientBtn}
+                  </span>
+                </button>
+              )}
               <button
                 type="button"
                 disabled={isSuccess || submitting || !canSubmitNumber}
                 onClick={() => onSubmitAnswer()}
-                className="flex h-12 items-center justify-center gap-1.5 rounded-2xl border-2 border-b-4 border-orange-700 bg-gradient-to-r from-orange-500 to-amber-500 px-3 text-sm font-extrabold text-white transition hover:from-orange-600 hover:to-amber-600 active:translate-y-0.5 active:border-b-2 disabled:opacity-45 sm:h-14 sm:text-base"
+                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border-2 border-b-4 border-orange-700 bg-gradient-to-r from-orange-500 to-amber-500 px-3 text-xs font-extrabold text-white transition hover:from-orange-600 hover:to-amber-600 active:translate-y-0.5 active:border-b-2 disabled:opacity-45 sm:h-12 sm:rounded-2xl sm:text-base"
               >
                 <Check className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" />
                 <span>{t.checkBtn}</span>

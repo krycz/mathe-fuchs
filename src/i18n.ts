@@ -80,6 +80,10 @@ export interface TranslationPack {
   remainderLabel: string;
   switchToRemainderBtn: string;
   switchToQuotientBtn: string;
+  switchToRemainderShort: string;
+  switchToQuotientShort: string;
+  hintShort: string;
+  hideHintShort: string;
   hideHint: string;
   clearBtn: string;
   checkBtn: string;
@@ -201,6 +205,10 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     remainderLabel: 'Rest',
     switchToRemainderBtn: 'Weiter zu Rest →',
     switchToQuotientBtn: '← Ergebnis',
+    switchToRemainderShort: '→ Rest',
+    switchToQuotientShort: '← Erg.',
+    hintShort: 'Tipp',
+    hideHintShort: 'Tipp aus',
     hideHint: 'Tipp ausblenden',
     clearBtn: 'Löschen',
     checkBtn: 'Prüfen',
@@ -338,6 +346,10 @@ export const TRANSLATIONS: Record<Language, TranslationPack> = {
     remainderLabel: 'R',
     switchToRemainderBtn: 'Next: Remainder →',
     switchToQuotientBtn: '← Quotient',
+    switchToRemainderShort: '→ R',
+    switchToQuotientShort: '← Ans',
+    hintShort: 'Hint',
+    hideHintShort: 'Hide',
     hideHint: 'Hide Hint',
     clearBtn: 'Clear',
     checkBtn: 'Check',

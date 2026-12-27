@@ -21,11 +21,11 @@ function ClockFace({ hours, minutes, label }: { hours: number; minutes: number; 
   return (
     <div className="flex flex-col items-center gap-1">
       {label && (
-        <span className="rounded-full bg-slate-200/80 px-2.5 py-0.5 text-[10px] font-extrabold text-slate-700 uppercase">
+        <span className="rounded-full bg-slate-200/80 px-2 py-0 text-[9px] font-extrabold text-slate-700 uppercase">
           {label}
         </span>
       )}
-      <svg viewBox="0 0 120 120" className="h-28 w-28 sm:h-32 sm:w-32" aria-hidden="true">
+      <svg viewBox="0 0 120 120" className="h-20 w-20 sm:h-24 sm:w-24" aria-hidden="true">
         <circle cx="60" cy="60" r="55" fill="#ffffff" stroke="#334155" strokeWidth="4" />
         {Array.from({ length: 60 }, (_, i) => {
           const isHour = i % 5 === 0;
@@ -98,7 +98,7 @@ function ClockFace({ hours, minutes, label }: { hours: number; minutes: number; 
 
 function SolidSvg({ solid }: { solid: SolidKind }) {
   return (
-    <svg viewBox="0 0 160 130" className="mx-auto h-28 w-36 sm:h-32 sm:w-40" aria-hidden="true">
+    <svg viewBox="0 0 160 130" className="mx-auto h-24 w-32 sm:h-28 sm:w-36" aria-hidden="true">
       {solid === 'cube' && (
         <g stroke="#0f172a" strokeWidth="2.2" strokeLinejoin="round">
           <polygon points="36,46 86,46 86,96 36,96" fill="#bae6fd" />
@@ -197,7 +197,7 @@ function SymmetrySvg({
     strokeDasharray: '5 4',
   };
   return (
-    <svg viewBox="0 0 160 130" className="mx-auto h-28 w-36 sm:h-32 sm:w-40" aria-hidden="true">
+    <svg viewBox="0 0 160 130" className="mx-auto h-24 w-32 sm:h-28 sm:w-36" aria-hidden="true">
       {shape === 'square' && (
         <>
           <rect
@@ -383,7 +383,7 @@ function DiceSvg({
   const pBotRight: [number, number] = [126, 92];
 
   return (
-    <svg viewBox="0 0 160 132" className="mx-auto h-28 w-36 sm:h-32 sm:w-40" aria-hidden="true">
+    <svg viewBox="0 0 160 132" className="mx-auto h-24 w-32 sm:h-28 sm:w-36" aria-hidden="true">
       {/* Top face */}
       <polygon
         points={`${pTopBack.join(',')} ${pTopRight.join(',')} ${pTopCenter.join(',')} ${pTopLeft.join(',')}`}
@@ -461,7 +461,7 @@ function CubeBuildingSvg({ stacks }: { stacks: number[][] }) {
   cubes.sort((a, b) => a.r + a.c - (b.r + b.c) || a.z - b.z);
 
   return (
-    <svg viewBox="0 0 180 152" className="mx-auto h-32 w-44 sm:h-36 sm:w-48" aria-hidden="true">
+    <svg viewBox="0 0 180 152" className="mx-auto h-24 w-36 sm:h-28 sm:w-40" aria-hidden="true">
       {cubes.map(({ r, c, z, cx, cy }) => (
         <g
           key={`${r}-${c}-${z}`}
@@ -570,8 +570,8 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
     });
 
     return (
-      <div className="mx-auto w-full max-w-[340px] rounded-2xl border-2 border-amber-200 bg-white/95 p-2.5 shadow-sm sm:max-w-[420px] sm:p-3.5">
-        <div className="mb-2 flex items-center justify-between gap-2">
+      <div className="mx-auto w-full max-w-[340px] rounded-xl border-2 border-amber-200 bg-white/95 p-2 shadow-sm sm:max-w-[400px] sm:rounded-2xl sm:p-2.5 md:w-[320px]">
+        <div className="mb-1.5 flex items-center justify-between gap-2">
           <span className="text-[11px] font-bold tracking-wide text-amber-700 uppercase">
             {t.twentyFrameLabel}
           </span>
@@ -588,15 +588,15 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
         <div className="twenty-frame-grid" role="group" aria-label={t.twentyFrameLabel}>
           {cells}
         </div>
-        <p className="mt-2 text-center text-[11px] text-slate-500">{t.twentyFrameTapHint}</p>
+        <p className="mt-1.5 text-center text-[11px] text-slate-500">{t.twentyFrameTapHint}</p>
       </div>
     );
   }
 
   if (visual.type === 'doubleRows') {
     return (
-      <div className="mx-auto w-full max-w-[360px] rounded-2xl border-2 border-purple-200 bg-purple-50 p-3 shadow-sm sm:max-w-[420px]">
-        <div className="mb-2 text-center text-[11px] font-bold tracking-wide text-purple-700 uppercase">
+      <div className="mx-auto w-full max-w-[360px] rounded-xl border-2 border-purple-200 bg-purple-50 p-2 shadow-sm sm:max-w-[420px] sm:rounded-2xl sm:p-2.5 md:w-[320px]">
+        <div className="mb-1.5 text-center text-[11px] font-bold tracking-wide text-purple-700 uppercase">
           {t.doubleLabel}
         </div>
         <div className="flex flex-col items-center gap-2">
@@ -622,8 +622,8 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
   if (visual.type === 'halfRows') {
     const rightCount = visual.full - visual.half;
     return (
-      <div className="mx-auto w-full max-w-[360px] rounded-2xl border-2 border-purple-200 bg-purple-50 p-3 shadow-sm sm:max-w-[420px]">
-        <div className="mb-2 text-center text-[11px] font-bold tracking-wide text-purple-700 uppercase">
+      <div className="mx-auto w-full max-w-[360px] rounded-xl border-2 border-purple-200 bg-purple-50 p-2 shadow-sm sm:max-w-[420px] sm:rounded-2xl sm:p-2.5 md:w-[320px]">
+        <div className="mb-1.5 text-center text-[11px] font-bold tracking-wide text-purple-700 uppercase">
           {t.halfLabel}
         </div>
         <div className="flex items-stretch justify-center gap-2 sm:gap-3">
@@ -651,8 +651,8 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
 
   if (visual.type === 'compareBars') {
     return (
-      <div className="mx-auto w-full max-w-[360px] rounded-2xl border-2 border-emerald-200 bg-emerald-50/80 p-3 shadow-sm sm:max-w-[420px]">
-        <div className="mb-2 text-center text-[11px] font-bold tracking-wide text-emerald-800 uppercase">
+      <div className="mx-auto w-full max-w-[360px] rounded-xl border-2 border-emerald-200 bg-emerald-50/80 p-2 shadow-sm sm:max-w-[420px] sm:rounded-2xl sm:p-2.5 md:w-[320px]">
+        <div className="mb-1.5 text-center text-[11px] font-bold tracking-wide text-emerald-800 uppercase">
           {t.compareLabel}
         </div>
         <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:gap-3">
@@ -682,19 +682,19 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
 
   if (visual.type === 'swissCoins') {
     return (
-      <div className="mx-auto w-full max-w-[380px] rounded-2xl border-2 border-emerald-200 bg-emerald-50/80 p-3 shadow-sm sm:max-w-[440px]">
-        <div className="mb-2.5 text-center text-[11px] font-bold tracking-wide text-emerald-800 uppercase">
+      <div className="mx-auto w-full max-w-[380px] rounded-xl border-2 border-emerald-200 bg-emerald-50/80 p-2 shadow-sm sm:max-w-[440px] sm:rounded-2xl sm:p-2.5">
+        <div className="mb-1.5 text-center text-[11px] font-bold tracking-wide text-emerald-800 uppercase">
           {t.coinsLabel(visual.unit)}
         </div>
-        <div className="flex flex-wrap items-center justify-center gap-2.5 sm:gap-3">
+        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
           {visual.coins.map((value, idx) => {
             const isSilver = visual.unit === 'Fr.' || value === 50;
             const sizeClass =
               visual.unit === 'Fr.' && value === 5
-                ? 'h-16 w-16 text-sm sm:h-20 sm:w-20 sm:text-base'
+                ? 'h-14 w-14 text-xs sm:h-16 sm:w-16 sm:text-sm'
                 : (visual.unit === 'Fr.' && value === 2) || (visual.unit === 'Rp.' && value === 50)
-                  ? 'h-14 w-14 text-xs sm:h-16 sm:w-16 sm:text-sm'
-                  : 'h-12 w-12 text-xs sm:h-14 sm:w-14 sm:text-sm';
+                  ? 'h-12 w-12 text-xs sm:h-14 sm:w-14 sm:text-sm'
+                  : 'h-11 w-11 text-[11px] sm:h-12 sm:w-12 sm:text-xs';
             const colorClass = isSilver
               ? 'bg-gradient-to-br from-slate-100 via-white to-slate-300 border-slate-400 text-slate-800'
               : 'bg-gradient-to-br from-amber-100 via-yellow-50 to-amber-200 border-amber-400 text-amber-900';
@@ -704,7 +704,7 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
                 className={`flex flex-col items-center justify-center rounded-full border-[3px] font-black shadow-md select-none ${sizeClass} ${colorClass}`}
               >
                 <span className="leading-none">{value}</span>
-                <span className="mt-0.5 text-[10px] font-bold opacity-80">{visual.unit}</span>
+                <span className="mt-0.5 text-[9px] font-bold opacity-80">{visual.unit}</span>
               </div>
             );
           })}
@@ -716,22 +716,22 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
   if (visual.type === 'placeValue') {
     const showDigits = !visual.hideDigits || showSecondary;
     return (
-      <div className="mx-auto w-full max-w-[420px] rounded-2xl border-2 border-orange-200 bg-orange-50/70 p-3 shadow-sm">
-        <div className="mb-2 text-center text-[11px] font-bold tracking-wide text-orange-800 uppercase">
+      <div className="mx-auto w-full max-w-[400px] rounded-xl border-2 border-orange-200 bg-orange-50/70 p-2 shadow-sm sm:rounded-2xl sm:p-2.5 md:w-[310px]">
+        <div className="mb-1.5 text-center text-[10px] font-bold tracking-wide text-orange-800 uppercase">
           {t.placeValueLabel}
         </div>
-        <div className="grid grid-cols-3 gap-2">
+        <div className="grid grid-cols-3 gap-1.5">
           {/* Hundreds */}
-          <div className="flex flex-col items-center justify-between rounded-xl border border-emerald-200 bg-white p-2">
-            <span className="text-[11px] font-extrabold text-emerald-800">{t.hundredsShort}</span>
-            <div className="my-2 flex min-h-[52px] flex-wrap items-center justify-center gap-1">
+          <div className="flex flex-col items-center justify-between rounded-xl border border-emerald-200 bg-white p-1.5">
+            <span className="text-[10px] font-extrabold text-emerald-800">{t.hundredsShort}</span>
+            <div className="my-1 flex min-h-[38px] flex-wrap items-center justify-center gap-1">
               {visual.hundreds === 0 ? (
                 <span className="text-xs font-bold text-slate-300">–</span>
               ) : (
                 Array.from({ length: visual.hundreds }, (_, i) => (
                   <span
                     key={i}
-                    className="flex h-6 w-6 items-center justify-center rounded border-2 border-emerald-600 bg-emerald-400/85 text-[9px] font-black text-emerald-950 shadow-2xs"
+                    className="flex h-5 w-5 items-center justify-center rounded border-2 border-emerald-600 bg-emerald-400/85 text-[8px] font-black text-emerald-950 shadow-2xs"
                   >
                     100
                   </span>
@@ -744,16 +744,16 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
           </div>
 
           {/* Tens */}
-          <div className="flex flex-col items-center justify-between rounded-xl border border-sky-200 bg-white p-2">
-            <span className="text-[11px] font-extrabold text-sky-800">{t.tensShort}</span>
-            <div className="my-2 flex min-h-[52px] flex-wrap items-center justify-center gap-1">
+          <div className="flex flex-col items-center justify-between rounded-xl border border-sky-200 bg-white p-1.5">
+            <span className="text-[10px] font-extrabold text-sky-800">{t.tensShort}</span>
+            <div className="my-1 flex min-h-[38px] flex-wrap items-center justify-center gap-1">
               {visual.tens === 0 ? (
                 <span className="text-xs font-bold text-slate-300">–</span>
               ) : (
                 Array.from({ length: visual.tens }, (_, i) => (
                   <span
                     key={i}
-                    className="h-7 w-2 rounded-xs border border-sky-700 bg-sky-500 shadow-2xs"
+                    className="h-5 w-1.5 rounded-xs border border-sky-700 bg-sky-500 shadow-2xs"
                   />
                 ))
               )}
@@ -764,16 +764,16 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
           </div>
 
           {/* Ones */}
-          <div className="flex flex-col items-center justify-between rounded-xl border border-amber-200 bg-white p-2">
-            <span className="text-[11px] font-extrabold text-amber-800">{t.onesShort}</span>
-            <div className="my-2 flex min-h-[52px] flex-wrap items-center justify-center gap-1">
+          <div className="flex flex-col items-center justify-between rounded-xl border border-amber-200 bg-white p-1.5">
+            <span className="text-[10px] font-extrabold text-amber-800">{t.onesShort}</span>
+            <div className="my-1 flex min-h-[38px] flex-wrap items-center justify-center gap-1">
               {visual.ones === 0 ? (
                 <span className="text-xs font-bold text-slate-300">–</span>
               ) : (
                 Array.from({ length: visual.ones }, (_, i) => (
                   <span
                     key={i}
-                    className="h-3 w-3 rounded-xs border border-amber-600 bg-amber-400 shadow-2xs"
+                    className="h-2.5 w-2.5 rounded-xs border border-amber-600 bg-amber-400 shadow-2xs"
                   />
                 ))
               )}
@@ -794,11 +794,11 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
     const showTargetText = !visual.hideTargetLabel || showSecondary;
 
     return (
-      <div className="mx-auto w-full max-w-[440px] rounded-2xl border-2 border-sky-200 bg-white p-3 shadow-sm">
-        <div className="mb-1 text-center text-[11px] font-bold tracking-wide text-sky-800 uppercase">
+      <div className="mx-auto w-full max-w-[400px] rounded-xl border-2 border-sky-200 bg-white p-2 shadow-sm sm:rounded-2xl sm:p-2.5">
+        <div className="mb-0.5 text-center text-[10px] font-bold tracking-wide text-sky-800 uppercase">
           {t.numberLineLabel} ({visual.min} – {visual.max})
         </div>
-        <svg viewBox="0 0 380 96" className="w-full" aria-hidden="true">
+        <svg viewBox="0 0 380 96" className="max-h-[82px] w-full" aria-hidden="true">
           {/* Jump arcs */}
           {visual.jumps &&
             visual.jumps.map((jmp, idx) => {
@@ -902,7 +902,7 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
     for (let r = 0; r < 10; r++) {
       if (r === 5) {
         cells.push(
-          <div key="row-gap" className="col-span-11 h-1.5" aria-hidden="true" />
+          <div key="row-gap" className="col-span-11 h-1" aria-hidden="true" />
         );
       }
       for (let c = 0; c < 10; c++) {
@@ -926,11 +926,11 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
     }
 
     return (
-      <div className="mx-auto w-full max-w-[290px] rounded-2xl border-2 border-violet-200 bg-white p-3 shadow-sm sm:max-w-[330px]">
-        <div className="mb-2 flex items-center justify-between text-[11px] font-bold text-violet-800 uppercase">
-          <span>{t.hundredArrayLabel}</span>
+      <div className="mx-auto w-[162px] rounded-xl border-2 border-violet-200 bg-white p-1.5 shadow-sm sm:w-[195px] sm:rounded-2xl sm:p-2">
+        <div className="mb-1 flex items-center justify-between gap-1 text-[9px] font-bold text-violet-800 uppercase sm:text-[10px]">
+          <span className="truncate">{t.hundredArrayLabel}</span>
           {showSecondary && (
-            <span className="rounded bg-violet-100 px-1.5 py-0.5 text-[10px] font-black text-violet-900">
+            <span className="shrink-0 whitespace-nowrap rounded bg-violet-100 px-1 py-0.5 text-[9px] font-black text-violet-900 sm:px-1.5 sm:text-[10px]">
               {visual.rows} · {visual.cols}
               {rem > 0 ? ` + ${rem}` : ''}
             </span>
@@ -945,16 +945,16 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
 
   if (visual.type === 'swissMoneyMixed') {
     return (
-      <div className="mx-auto w-full max-w-[440px] rounded-2xl border-2 border-amber-200 bg-amber-50/60 p-3 shadow-sm">
-        <div className="mb-2 text-center text-[11px] font-bold tracking-wide text-amber-800 uppercase">
+      <div className="mx-auto w-full max-w-[480px] rounded-xl border-2 border-amber-200 bg-amber-50/60 p-2 shadow-sm sm:rounded-2xl sm:p-2.5">
+        <div className="mb-1 text-center text-[10px] font-bold tracking-wide text-amber-800 uppercase">
           {t.swissMoneyMixedLabel}
         </div>
         {visual.priceTag && (
-          <div className="mb-2.5 rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-center text-xs font-extrabold text-slate-800 sm:text-sm">
+          <div className="mb-1.5 rounded-xl border border-amber-300 bg-white px-3 py-1 text-center text-xs font-extrabold text-slate-800">
             {visual.priceTag[lang]}
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
+        <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
           {visual.items.map((item, idx) => {
             if (item.kind === 'note') {
               const style =
@@ -963,13 +963,13 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
               return (
                 <div
                   key={`note-${item.value}-${idx}`}
-                  className={`relative flex h-12 w-24 flex-col items-center justify-center rounded-xl border-2 bg-gradient-to-br font-black shadow-sm select-none sm:h-14 sm:w-28 ${style}`}
+                  className={`relative flex h-10 w-20 flex-col items-center justify-center rounded-lg border-2 bg-gradient-to-br font-black shadow-sm select-none sm:h-11 sm:w-24 ${style}`}
                 >
-                  <span className="absolute top-1 left-1.5 flex h-3.5 w-3.5 items-center justify-center rounded-xs bg-red-600 text-[9px] leading-none font-black text-white">
+                  <span className="absolute top-1 left-1 flex h-3 w-3 items-center justify-center rounded-xs bg-red-600 text-[8px] leading-none font-black text-white">
                     +
                   </span>
-                  <span className="text-base leading-none sm:text-lg">{item.value}</span>
-                  <span className="text-[10px] font-extrabold opacity-80">CHF / Fr.</span>
+                  <span className="text-sm leading-none sm:text-base">{item.value}</span>
+                  <span className="text-[9px] font-extrabold opacity-80">CHF / Fr.</span>
                 </div>
               );
             }
@@ -981,7 +981,7 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
             return (
               <div
                 key={`coin-${item.value}-${idx}`}
-                className={`flex h-12 w-12 flex-col items-center justify-center rounded-full border-[3px] text-xs font-black shadow-sm select-none sm:h-14 sm:w-14 sm:text-sm ${colorClass}`}
+                className={`flex h-10 w-10 flex-col items-center justify-center rounded-full border-2 text-[11px] font-black shadow-sm select-none sm:h-11 sm:w-11 sm:text-xs ${colorClass}`}
               >
                 <span className="leading-none">{item.value}</span>
                 <span className="mt-0.5 text-[9px] font-bold opacity-80">{item.unit}</span>
@@ -996,8 +996,8 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
   if (visual.type === 'analogClock') {
     const hasEnd = visual.endHours !== undefined && visual.endMinutes !== undefined;
     return (
-      <div className="mx-auto w-full max-w-[420px] rounded-2xl border-2 border-emerald-200 bg-emerald-50/60 p-3 shadow-sm">
-        <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-5">
+      <div className="mx-auto w-full max-w-[380px] rounded-xl border-2 border-emerald-200 bg-emerald-50/60 p-2 shadow-sm sm:rounded-2xl sm:p-2.5 md:w-auto md:max-w-[300px]">
+        <div className="flex flex-nowrap items-center justify-center gap-2 sm:gap-4">
           <ClockFace
             hours={visual.hours}
             minutes={visual.minutes}
@@ -1017,7 +1017,7 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
           )}
         </div>
         {visual.caption && showSecondary && (
-          <p className="mt-2 text-center text-xs font-bold text-emerald-900">
+          <p className="mt-1 text-center text-[11px] leading-tight font-bold text-emerald-900">
             {visual.caption[lang]}
           </p>
         )}
@@ -1032,7 +1032,7 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
       return (
         <div
           key={idx}
-          className={`flex h-11 w-20 items-center justify-center rounded-xl border-2 text-base font-black shadow-2xs sm:h-12 sm:w-24 sm:text-lg ${
+          className={`flex h-8 w-16 items-center justify-center rounded-lg border-2 text-sm font-black shadow-2xs sm:h-9 sm:w-20 sm:text-base ${
             isTarget
               ? 'border-sky-500 bg-sky-100 text-sky-900 ring-2 ring-sky-300'
               : val
@@ -1046,17 +1046,17 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
     };
 
     return (
-      <div className="mx-auto w-full max-w-[380px] rounded-2xl border-2 border-rose-200 bg-white p-3 shadow-sm">
-        <div className="mb-2 text-center text-[11px] font-bold tracking-wide text-rose-700 uppercase">
+      <div className="mx-auto w-full max-w-[340px] rounded-xl border-2 border-rose-200 bg-white p-2 shadow-sm sm:rounded-2xl sm:p-2.5 md:w-[250px]">
+        <div className="mb-1 text-center text-[10px] font-bold tracking-wide text-rose-700 uppercase">
           {t.pyramidLabel}
         </div>
-        <div className="flex flex-col items-center gap-1.5">
+        <div className="flex flex-col items-center gap-1">
           <div className="flex justify-center">{renderBrick(5)}</div>
-          <div className="flex justify-center gap-1.5">
+          <div className="flex justify-center gap-1">
             {renderBrick(3)}
             {renderBrick(4)}
           </div>
-          <div className="flex justify-center gap-1.5">
+          <div className="flex justify-center gap-1">
             {renderBrick(0)}
             {renderBrick(1)}
             {renderBrick(2)}
@@ -1068,7 +1068,7 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
 
   if (visual.type === 'geometryVisual') {
     return (
-      <div className="mx-auto w-full max-w-[380px] rounded-2xl border-2 border-cyan-200 bg-cyan-50/50 p-3 shadow-sm">
+      <div className="mx-auto w-full max-w-[340px] rounded-xl border-2 border-cyan-200 bg-cyan-50/50 p-2 shadow-sm sm:rounded-2xl sm:p-2.5 md:w-[220px]">
         {visual.variant === 'solid' && <SolidSvg solid={visual.solid} />}
         {visual.variant === 'symmetry' && (
           <SymmetrySvg
@@ -1085,7 +1085,7 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
               frontLabel={lang === 'de' ? 'vorne' : 'front'}
             />
             {showSecondary && (
-              <p className="mt-1.5 text-center text-xs font-bold text-cyan-950">
+              <p className="mt-1 text-center text-[11px] font-bold text-cyan-950">
                 {t.diceRuleHint}
               </p>
             )}
@@ -1102,11 +1102,11 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
       ticks.push(y);
     }
     return (
-      <div className="mx-auto w-full max-w-[420px] rounded-2xl border-2 border-indigo-200 bg-white p-3.5 shadow-sm">
-        <div className="mb-2.5 text-center text-xs font-extrabold text-indigo-900">
+      <div className="mx-auto w-full max-w-[400px] rounded-xl border-2 border-indigo-200 bg-white p-2.5 shadow-sm sm:rounded-2xl sm:p-3 md:w-[320px]">
+        <div className="mb-1.5 text-center text-xs font-extrabold text-indigo-900">
           {visual.title[lang]}
         </div>
-        <div className="relative flex h-36 gap-2 pl-7">
+        <div className="relative flex h-24 gap-2 pl-7 sm:h-28">
           {/* Horizontal grid lines & Y-axis labels */}
           <div className="pointer-events-none absolute inset-0 flex flex-col justify-between">
             {ticks.map((tick) => (
@@ -1134,7 +1134,7 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
             })}
           </div>
         </div>
-        <div className="mt-1.5 grid grid-cols-4 gap-2 pl-7 text-center">
+        <div className="mt-1 grid grid-cols-4 gap-2 pl-7 text-center">
           {visual.bars.map((bar, idx) => (
             <span key={idx} className="truncate text-[11px] font-extrabold text-slate-700">
               {bar.label[lang]}
@@ -1147,15 +1147,15 @@ export function VisualAid({ problemId, visual, showSecondary, lang, t }: VisualA
 
   // strategySteps
   return (
-    <div className="mx-auto w-full max-w-[420px] rounded-2xl border-2 border-sky-200 bg-sky-50/80 p-3 shadow-sm">
-      <div className="mb-1.5 text-center text-[11px] font-extrabold tracking-wide text-sky-900 uppercase">
+    <div className="mx-auto w-full max-w-[420px] rounded-xl border-2 border-sky-200 bg-sky-50/80 p-2 shadow-sm sm:rounded-2xl sm:p-2.5 md:w-[300px]">
+      <div className="mb-1 text-center text-[10px] font-extrabold tracking-wide text-sky-900 uppercase">
         {visual.title[lang]}
       </div>
       <div className="flex flex-col gap-1">
         {visual.steps.map((step, idx) => (
           <div
             key={idx}
-            className="rounded-xl bg-white/90 px-3 py-1.5 text-center text-xs font-bold text-slate-800 sm:text-sm"
+            className="rounded-lg bg-white/90 px-2.5 py-1 text-center text-xs font-bold text-slate-800 sm:text-sm"
           >
             {step[lang]}
           </div>
