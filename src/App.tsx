@@ -11,19 +11,15 @@ import {
   updateDoc,
   where,
   writeBatch,
-  type DocumentData,
   type DocumentReference,
   type Timestamp,
 } from 'firebase/firestore';
 import { ExternalLink, LogIn, RotateCw } from 'lucide-react';
 import { Header } from './components/Header';
-import { ParentPanel, type ChildCurriculumPatch } from './components/ParentPanel';
+import { ParentPanel } from './components/ParentPanel';
 import { PracticeView, type InputSlot } from './components/PracticeView';
-import {
-  checkProblemAnswer,
-  generateProblemForChild,
-  getChildModule,
-} from './curricula/registry';
+import { checkProblemAnswer, generateProblemForChild, getChildModule } from './curricula/registry';
+import type { ChildCurriculumPatch } from './curricula/types';
 import {
   auth,
   db,
@@ -36,27 +32,18 @@ import {
 } from './firebase';
 import { TRANSLATIONS } from './i18n';
 import {
-  ALL_TIMES_TABLES,
-  ALL_TOPIC_KEYS,
   DEFAULT_CHILD_SETTINGS,
   DEFAULT_G1_CONFIG,
   DEFAULT_G3_CONFIG,
-  G1_CATEGORY_KEYS,
-  G3_CATEGORY_KEYS,
+  parseAttemptDoc,
+  parseChildDoc,
   type AttemptLog,
-  type CategoryMap,
   type ChildProfile,
-  type Difficulty,
   type FeedbackState,
-  type G1CategoryKey,
-  type G3CategoryKey,
   type GradeId,
   type Language,
-  type ModuleSettingsMap,
   type Problem,
   type SubjectId,
-  type TimesTableNumber,
-  type TopicKey,
 } from './types';
 
 function makeDefaultChildFields(
@@ -98,100 +85,8 @@ const makeGuestChild = (name: string): ChildProfile => ({
   updatedAt: null,
 });
 
-const parseDifficulty = (val: unknown): Difficulty => (val === 2 || val === 3 ? val : 1);
-
 const toMillis = (ts: Timestamp | null | undefined, fallback: number): number =>
   ts && typeof ts.toMillis === 'function' ? ts.toMillis() : fallback;
-
-function filterAllowed<T>(raw: unknown, allowed: readonly T[], coerce?: (v: unknown) => unknown): T[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((v): v is T => allowed.includes((coerce ? coerce(v) : v) as T));
-}
-
-function parseModuleSettings(raw: unknown): ModuleSettingsMap {
-  const result: ModuleSettingsMap = {};
-  if (!raw || typeof raw !== 'object') return result;
-  const obj = raw as Record<string, unknown>;
-
-  if (obj['math-g1'] && typeof obj['math-g1'] === 'object') {
-    const g1 = obj['math-g1'] as Record<string, unknown>;
-    const enabledTopics = filterAllowed<G1CategoryKey>(g1.enabledTopics, G1_CATEGORY_KEYS, String);
-    if (enabledTopics.length > 0) {
-      result['math-g1'] = {
-        difficulty: parseDifficulty(g1.difficulty),
-        allowBridging: Boolean(g1.allowBridging),
-        enabledTopics,
-      };
-    }
-  }
-
-  if (obj['math-g3'] && typeof obj['math-g3'] === 'object') {
-    const g3 = obj['math-g3'] as Record<string, unknown>;
-    const enabledTopics = filterAllowed<G3CategoryKey>(g3.enabledTopics, G3_CATEGORY_KEYS, String);
-    const timesTables = filterAllowed<TimesTableNumber>(g3.timesTables, ALL_TIMES_TABLES, Number);
-    if (enabledTopics.length > 0) {
-      result['math-g3'] = {
-        difficulty: parseDifficulty(g3.difficulty),
-        allowRemainders: Boolean(g3.allowRemainders),
-        enabledTopics,
-        timesTables: timesTables.length > 0 ? timesTables : [...ALL_TIMES_TABLES],
-      };
-    }
-  }
-
-  return result;
-}
-
-function parseChildDoc(id: string, data: DocumentData, fallbackUid: string): ChildProfile {
-  const categories = Object.fromEntries(
-    G1_CATEGORY_KEYS.map((k) => [k, Boolean(data.settings?.categories?.[k] ?? true)])
-  ) as CategoryMap;
-  return {
-    id,
-    ownerId: String(data.ownerId ?? fallbackUid),
-    name: String(data.name ?? 'Kind 1'),
-    avatar: String(data.avatar ?? '🦊'),
-    subject: 'math',
-    grade: data.grade === 3 ? 3 : 1,
-    stars: Number(data.stars ?? 0),
-    streak: Number(data.streak ?? 0),
-    bestStreak: Number(data.bestStreak ?? 0),
-    settings: {
-      difficulty: parseDifficulty(data.settings?.difficulty),
-      allowBridging: Boolean(data.settings?.allowBridging),
-      categories,
-    },
-    moduleSettings: parseModuleSettings(data.moduleSettings),
-    createdAt: data.createdAt ?? null,
-    updatedAt: data.updatedAt ?? null,
-  };
-}
-
-function parseAttemptDoc(id: string, data: DocumentData, fallbackUid: string): AttemptLog {
-  const rawCat = String(data.category ?? 'addsub');
-  const category: TopicKey = (ALL_TOPIC_KEYS as readonly string[]).includes(rawCat)
-    ? (rawCat as TopicKey)
-    : 'addsub';
-  const grade: GradeId =
-    data.grade === 3 || (G3_CATEGORY_KEYS as readonly string[]).includes(category) ? 3 : 1;
-  return {
-    id,
-    ownerId: String(data.ownerId ?? fallbackUid),
-    childId: String(data.childId ?? ''),
-    childName: String(data.childName ?? ''),
-    subject: 'math',
-    grade,
-    category,
-    difficulty: parseDifficulty(data.difficulty),
-    question: String(data.question ?? ''),
-    expectedAnswer: String(data.expectedAnswer ?? ''),
-    firstTry: Boolean(data.firstTry),
-    attemptsCount: Number(data.attemptsCount ?? 1),
-    durationSec: Number(data.durationSec ?? 0),
-    hintUsed: Boolean(data.hintUsed),
-    createdAt: data.createdAt ?? null,
-  };
-}
 
 async function deleteDocsInBatches(refs: DocumentReference[]): Promise<void> {
   for (let i = 0; i < refs.length; i += 400) {
@@ -256,7 +151,7 @@ export function App() {
   const langRef = useRef<Language>(lang);
   langRef.current = lang;
 
-  const exerciseContextKey = `${selectedChild.id}:${selectedChild.subject}:${selectedChild.grade}:${JSON.stringify(selectedChild.settings)}:${JSON.stringify(selectedChild.moduleSettings)}`;
+  const exerciseContextKey = `${selectedChild.id}:${activeModule.id}:${JSON.stringify(activeModule.resolveConfig(selectedChild))}`;
   const lastExerciseContextRef = useRef<string>(exerciseContextKey);
 
   useEffect(() => {
@@ -532,8 +427,12 @@ export function App() {
       const matchingAttempts = targetChildId === 'all' ? attempts : attempts.filter((a) => a.childId === targetChildId);
       await deleteDocsInBatches(matchingAttempts.map((a) => doc(db, 'attempts', a.id)));
       const targetChildren = targetChildId === 'all' ? childrenList : childrenList.filter((c) => c.id === targetChildId);
-      for (const c of targetChildren) {
-        await updateDoc(doc(db, 'children', c.id), { stars: 0, streak: 0, bestStreak: 0, updatedAt: serverTimestamp() });
+      if (targetChildren.length > 0) {
+        const batch = writeBatch(db);
+        for (const c of targetChildren) {
+          batch.update(doc(db, 'children', c.id), { stars: 0, streak: 0, bestStreak: 0, updatedAt: serverTimestamp() });
+        }
+        await batch.commit();
       }
     });
   };

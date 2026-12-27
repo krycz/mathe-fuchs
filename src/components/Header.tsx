@@ -160,14 +160,15 @@ export function Header({
           </div>
 
           <div className="flex shrink-0 items-center gap-1.5">
-            <div className="flex items-center gap-1 rounded-xl border-2 border-amber-300 bg-amber-100 px-2 py-0.5 text-xs font-black text-amber-900 sm:px-2.5 sm:text-sm" title={t.starsLabel}>
-              <Star className="h-3.5 w-3.5 fill-amber-500 text-amber-500 sm:h-4 sm:w-4" />
-              <span>{selectedChild.stars}</span>
-            </div>
-            <div className="flex items-center gap-1 rounded-xl border-2 border-orange-300 bg-orange-100 px-2 py-0.5 text-xs font-black text-orange-900 sm:px-2.5 sm:text-sm" title={t.streakLabel}>
-              <Flame className="h-3.5 w-3.5 fill-orange-500 text-orange-600 sm:h-4 sm:w-4" />
-              <span>{selectedChild.streak}</span>
-            </div>
+            {([
+              { Icon: Star, value: selectedChild.stars, title: t.starsLabel, box: 'border-amber-300 bg-amber-100 text-amber-900', icon: 'fill-amber-500 text-amber-500' },
+              { Icon: Flame, value: selectedChild.streak, title: t.streakLabel, box: 'border-orange-300 bg-orange-100 text-orange-900', icon: 'fill-orange-500 text-orange-600' },
+            ] as const).map(({ Icon, value, title, box, icon }) => (
+              <div key={title} className={`flex items-center gap-1 rounded-xl border-2 px-2 py-0.5 text-xs font-black sm:px-2.5 sm:text-sm ${box}`} title={title}>
+                <Icon className={`h-3.5 w-3.5 sm:h-4 sm:w-4 ${icon}`} />
+                <span>{value}</span>
+              </div>
+            ))}
           </div>
         </div>
 

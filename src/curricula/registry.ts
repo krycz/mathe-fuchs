@@ -1,38 +1,35 @@
 import {
-  DEFAULT_CATEGORIES,
-  G1_CATEGORY_KEYS,
+  syncLegacyG1Settings,
   type ChildProfile,
-  type ChildSettings,
   type Difficulty,
   type G1ModuleConfig,
   type GradeId,
   type Language,
+  type ModuleId,
+  type ModuleSettingsMap,
   type Problem,
   type SubjectId,
   type TopicKey,
 } from '../types';
 import { mathGrade1Module } from './math/grade1';
 import { mathGrade3Module } from './math/grade3';
-import type { CurriculumModule, TopicCopy } from './types';
+import type { BaseModuleConfig, ChildCurriculumPatch, CurriculumModule, TopicCopy } from './types';
 
-export const CURRICULUM_LIST: readonly CurriculumModule<any, any>[] = [
+type AnyCurriculumModule = CurriculumModule<any, any>;
+
+export const CURRICULUM_LIST: readonly AnyCurriculumModule[] = [
   mathGrade1Module,
   mathGrade3Module,
 ];
 
-export const getCurriculumModule = (
-  subject: SubjectId,
-  grade: GradeId
-): CurriculumModule<any, any> =>
+export const getCurriculumModule = (subject: SubjectId, grade: GradeId): AnyCurriculumModule =>
   CURRICULUM_LIST.find((m) => m.subject === subject && m.grade === grade) ?? mathGrade1Module;
 
-export const getChildModule = (child: ChildProfile): CurriculumModule<any, any> =>
+export const getChildModule = (child: ChildProfile): AnyCurriculumModule =>
   getCurriculumModule(child.subject, child.grade);
 
-export const getChildDifficulty = (child: ChildProfile): Difficulty => {
-  const mod = getChildModule(child);
-  return (mod.resolveConfig(child) as { difficulty: Difficulty }).difficulty;
-};
+export const getChildDifficulty = (child: ChildProfile): Difficulty =>
+  getChildModule(child).resolveConfig(child).difficulty;
 
 export function generateProblemForChild(child: ChildProfile, previousQuestion?: string): Problem {
   const mod = getChildModule(child);
@@ -51,10 +48,27 @@ export const getTopicColor = (topic: TopicKey): string => TOPIC_INDEX.get(topic)
 export const getTopicCopy = (topic: TopicKey, lang: Language): TopicCopy =>
   TOPIC_INDEX.get(topic)?.copy[lang] ?? { name: topic, short: topic, desc: '' };
 
-export function syncLegacyG1Settings(g1: G1ModuleConfig): ChildSettings {
-  const categories = { ...DEFAULT_CATEGORIES };
-  for (const key of G1_CATEGORY_KEYS) categories[key] = g1.enabledTopics.includes(key);
-  return { difficulty: g1.difficulty, allowBridging: g1.allowBridging, categories };
+export function buildCurriculumPatch(
+  child: ChildProfile,
+  next: { subject?: SubjectId; grade?: GradeId; moduleId?: ModuleId; config?: BaseModuleConfig<any> }
+): ChildCurriculumPatch {
+  const g1 =
+    next.moduleId === 'math-g1' && next.config
+      ? (next.config as G1ModuleConfig)
+      : mathGrade1Module.resolveConfig(child);
+  const moduleSettings: ModuleSettingsMap = {
+    'math-g1': g1,
+    'math-g3':
+      next.moduleId === 'math-g3' && next.config
+        ? (next.config as NonNullable<ModuleSettingsMap['math-g3']>)
+        : mathGrade3Module.resolveConfig(child),
+  };
+  return {
+    subject: next.subject ?? child.subject,
+    grade: next.grade ?? child.grade,
+    settings: syncLegacyG1Settings(g1),
+    moduleSettings,
+  };
 }
 
 export function checkProblemAnswer(

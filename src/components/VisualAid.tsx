@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { createElement, useState, type ReactNode } from 'react';
 import type { TranslationPack } from '../i18n';
 import type {
   Language,
@@ -6,6 +6,7 @@ import type {
   SymmetryShapeKind,
   VisualAid as VisualAidType,
 } from '../types';
+import visualGeometry from './visualGeometry.json';
 
 interface VisualAidProps {
   visual: VisualAidType;
@@ -15,7 +16,12 @@ interface VisualAidProps {
 }
 
 type Pt = [number, number];
-type Seg = [number, number, number, number];
+
+const SOLID_URLS = Object.fromEntries(
+  Object.entries(
+    import.meta.glob('../assets/solids/*.svg', { eager: true, query: '?url', import: 'default' })
+  ).map(([path, url]) => [path.split('/').pop()!.replace('.svg', ''), url as string])
+) as Record<SolidKind, string>;
 
 function VisualCard({
   className,
@@ -82,16 +88,6 @@ function SwissCoin({
       <span className="leading-none">{value}</span>
       <span className={`mt-0.5 font-bold opacity-80 ${unitClass}`}>{unit}</span>
     </div>
-  );
-}
-
-function DashedEdges({ segments }: { segments: Seg[] }) {
-  return (
-    <>
-      {segments.map(([x1, y1, x2, y2], i) => (
-        <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} strokeDasharray="4 3" stroke="#475569" />
-      ))}
-    </>
   );
 }
 
@@ -166,104 +162,34 @@ function ClockFace({ hours, minutes, label }: { hours: number; minutes: number; 
 
 function SolidSvg({ solid }: { solid: SolidKind }) {
   return (
-    <svg viewBox="0 0 160 130" className="mx-auto h-28 w-36 sm:h-32 sm:w-40" aria-hidden="true">
-      {solid === 'cube' && (
-        <g stroke="#0f172a" strokeWidth="2.2" strokeLinejoin="round">
-          <polygon points="36,46 86,46 86,96 36,96" fill="#bae6fd" />
-          <polygon points="36,46 62,24 112,24 86,46" fill="#e0f2fe" />
-          <polygon points="86,46 112,24 112,74 86,96" fill="#7dd3fc" />
-          <DashedEdges segments={[[36, 96, 62, 74], [62, 24, 62, 74], [62, 74, 112, 74]]} />
-        </g>
-      )}
-      {solid === 'cuboid' && (
-        <g stroke="#0f172a" strokeWidth="2.2" strokeLinejoin="round">
-          <polygon points="22,52 104,52 104,96 22,96" fill="#c7d2fe" />
-          <polygon points="22,52 50,30 132,30 104,52" fill="#e0e7ff" />
-          <polygon points="104,52 132,30 132,74 104,96" fill="#a5b4fc" />
-          <DashedEdges segments={[[22, 96, 50, 74], [50, 30, 50, 74], [50, 74, 132, 74]]} />
-        </g>
-      )}
-      {solid === 'pyramid' && (
-        <g stroke="#0f172a" strokeWidth="2.2" strokeLinejoin="round">
-          <polygon points="80,18 30,96 94,96" fill="#fde68a" />
-          <polygon points="80,18 94,96 126,74" fill="#fcd34d" />
-          <DashedEdges segments={[[30, 96, 62, 74], [62, 74, 126, 74], [80, 18, 62, 74]]} />
-        </g>
-      )}
-      {solid === 'cylinder' && (
-        <g stroke="#0f172a" strokeWidth="2.2">
-          <path d="M44,34 L44,92 A36,13 0 0,0 116,92 L116,34 Z" fill="#a7f3d0" />
-          <ellipse cx="80" cy="34" rx="36" ry="13" fill="#d1fae5" />
-          <path d="M44,92 A36,13 0 0,1 116,92" fill="none" strokeDasharray="4 3" stroke="#475569" />
-        </g>
-      )}
-      {solid === 'cone' && (
-        <g stroke="#0f172a" strokeWidth="2.2" strokeLinejoin="round">
-          <path d="M80,18 L40,94 A40,13 0 0,0 120,94 Z" fill="#fbcfe8" />
-          <path d="M40,94 A40,13 0 0,1 120,94" fill="none" strokeDasharray="4 3" stroke="#475569" />
-        </g>
-      )}
-      {solid === 'sphere' && (
-        <g>
-          <defs>
-            <radialGradient id="sphereGrad" cx="38%" cy="35%" r="65%">
-              <stop offset="0%" stopColor="#fef3c7" />
-              <stop offset="55%" stopColor="#fdba74" />
-              <stop offset="100%" stopColor="#ea580c" />
-            </radialGradient>
-          </defs>
-          <circle cx="80" cy="64" r="44" fill="url(#sphereGrad)" stroke="#0f172a" strokeWidth="2.2" />
-          <ellipse cx="80" cy="64" rx="44" ry="14" fill="none" stroke="#7c2d12" strokeWidth="1.4" strokeDasharray="4 3" />
-        </g>
-      )}
-    </svg>
+    <img src={SOLID_URLS[solid]} alt="" aria-hidden="true" className="mx-auto h-28 w-36 sm:h-32 sm:w-40" />
   );
 }
 
-const SYMMETRY_AXES: Record<SymmetryShapeKind, Seg[]> = {
-  square: [[80, 13, 80, 117], [28, 65, 132, 65], [30, 15, 130, 115], [130, 15, 30, 115]],
-  rectangle: [[80, 20, 80, 110], [14, 65, 146, 65]],
-  equilateralTriangle: [[80, 10, 80, 112], [24, 108, 112, 57], [136, 108, 48, 57]],
-  isoscelesTriangle: [[80, 8, 80, 118]],
-  parallelogram: [],
-  heart: [[80, 10, 80, 118]],
-  butterfly: [[80, 10, 80, 118]],
-  arrow: [[12, 65, 148, 65]],
-};
+const SYMMETRY_SHAPES = visualGeometry.symmetryShapes as Record<
+  SymmetryShapeKind,
+  { tag: 'rect' | 'polygon' | 'path'; attrs: Record<string, string | number>; bodyLine?: number[]; axes: number[][] }
+>;
 
 function SymmetrySvg({ shape, showAxes }: { shape: SymmetryShapeKind; showAxes: boolean }) {
+  const def = SYMMETRY_SHAPES[shape];
   return (
     <svg viewBox="0 0 160 130" className="mx-auto h-28 w-36 sm:h-32 sm:w-40" aria-hidden="true">
-      {shape === 'square' && <rect x="40" y="25" width="80" height="80" fill="#dbeafe" stroke="#1e40af" strokeWidth="2.5" />}
-      {shape === 'rectangle' && <rect x="26" y="35" width="108" height="60" fill="#dcfce7" stroke="#166534" strokeWidth="2.5" />}
-      {shape === 'equilateralTriangle' && <polygon points="80,20 32,103 128,103" fill="#fef3c7" stroke="#b45309" strokeWidth="2.5" />}
-      {shape === 'isoscelesTriangle' && <polygon points="80,16 48,108 112,108" fill="#ede9fe" stroke="#6d28d9" strokeWidth="2.5" />}
-      {shape === 'parallelogram' && <polygon points="46,35 132,35 114,95 28,95" fill="#fee2e2" stroke="#991b1b" strokeWidth="2.5" />}
-      {shape === 'heart' && (
-        <path
-          d="M80,106 C45,82 28,58 28,42 C28,28 40,20 54,20 C65,20 74,26 80,35 C86,26 95,20 106,20 C120,20 132,28 132,42 C132,58 115,82 80,106 Z"
-          fill="#fce7f3"
-          stroke="#be185d"
-          strokeWidth="2.5"
+      {createElement(def.tag, def.attrs)}
+      {def.bodyLine && (
+        <line
+          x1={def.bodyLine[0]}
+          y1={def.bodyLine[1]}
+          x2={def.bodyLine[2]}
+          y2={def.bodyLine[3]}
+          stroke="#7c2d12"
+          strokeWidth="4"
+          strokeLinecap="round"
         />
       )}
-      {shape === 'butterfly' && (
-        <>
-          <path
-            d="M80,45 C62,18 30,22 34,48 C37,63 58,64 68,65 C52,69 38,84 46,98 C54,110 72,96 80,82 C88,96 106,110 114,98 C122,84 108,69 92,65 C102,64 123,63 126,48 C130,22 98,18 80,45 Z"
-            fill="#fed7aa"
-            stroke="#c2410c"
-            strokeWidth="2.4"
-          />
-          <line x1="80" y1="36" x2="80" y2="92" stroke="#7c2d12" strokeWidth="4" strokeLinecap="round" />
-        </>
-      )}
-      {shape === 'arrow' && (
-        <polygon points="24,50 92,50 92,28 136,65 92,102 92,80 24,80" fill="#cffafe" stroke="#0e7490" strokeWidth="2.5" />
-      )}
-      {showAxes && SYMMETRY_AXES[shape].length > 0 && (
+      {showAxes && def.axes.length > 0 && (
         <g stroke="#dc2626" strokeWidth="2.2" strokeDasharray="5 4">
-          {SYMMETRY_AXES[shape].map(([x1, y1, x2, y2], i) => (
+          {def.axes.map(([x1, y1, x2, y2], i) => (
             <line key={i} x1={x1} y1={y1} x2={x2} y2={y2} />
           ))}
         </g>
@@ -272,14 +198,7 @@ function SymmetrySvg({ shape, showAxes }: { shape: SymmetryShapeKind; showAxes: 
   );
 }
 
-const PIP_COORDS: Record<number, Pt[]> = {
-  1: [[0.5, 0.5]],
-  2: [[0.26, 0.26], [0.74, 0.74]],
-  3: [[0.25, 0.25], [0.5, 0.5], [0.75, 0.75]],
-  4: [[0.26, 0.26], [0.74, 0.26], [0.26, 0.74], [0.74, 0.74]],
-  5: [[0.25, 0.25], [0.75, 0.25], [0.5, 0.5], [0.25, 0.75], [0.75, 0.75]],
-  6: [[0.26, 0.22], [0.74, 0.22], [0.26, 0.5], [0.74, 0.5], [0.26, 0.78], [0.74, 0.78]],
-};
+const PIP_COORDS = visualGeometry.pipCoords as unknown as Record<string, Pt[]>;
 
 const projectQuad = (p00: Pt, p10: Pt, p01: Pt, u: number, v: number): Pt => [
   p00[0] + u * (p10[0] - p00[0]) + v * (p01[0] - p00[0]),
@@ -308,7 +227,7 @@ function DiceSvg({ top, front, right, frontLabel }: { top: number; front: number
         />
       ))}
       {faces.map(({ key, value, pts: [p00, p10, , p01] }) =>
-        (PIP_COORDS[value] ?? PIP_COORDS[1]).map(([u, v], idx) => {
+        (PIP_COORDS[String(value)] ?? PIP_COORDS['1']).map(([u, v], idx) => {
           const [x, y] = projectQuad(p00, p10, p01, u, v);
           return <circle key={`${key}-${idx}`} cx={x} cy={y} r="3.8" fill="#0f172a" />;
         })

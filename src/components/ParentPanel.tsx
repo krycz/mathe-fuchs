@@ -11,42 +11,30 @@ import {
   SlidersHorizontal,
   Trash2,
 } from 'lucide-react';
-import { mathGrade1Module } from '../curricula/math/grade1';
-import { mathGrade3Module } from '../curricula/math/grade3';
 import {
+  buildCurriculumPatch,
   CURRICULUM_LIST,
   getChildDifficulty,
   getChildModule,
   getCurriculumModule,
   getTopicColor,
   getTopicCopy,
-  syncLegacyG1Settings,
 } from '../curricula/registry';
-import type { TopicDefinition } from '../curricula/types';
+import type { BaseModuleConfig, ChildCurriculumPatch, TopicDefinition } from '../curricula/types';
 import type { TranslationPack } from '../i18n';
 import {
   ALL_TIMES_TABLES,
   type AttemptLog,
   type ChildProfile,
-  type ChildSettings,
   type Difficulty,
-  type G1CategoryKey,
-  type G3CategoryKey,
+  type G3ModuleConfig,
   type GradeId,
   type Language,
-  type ModuleSettingsMap,
   type SubjectId,
   type TimesTableNumber,
   type TopicKey,
 } from '../types';
 import { AddChildForm, AvatarPicker } from './ChildFormFields';
-
-export interface ChildCurriculumPatch {
-  subject: SubjectId;
-  grade: GradeId;
-  settings: ChildSettings;
-  moduleSettings: ModuleSettingsMap;
-}
 
 interface ParentPanelProps {
   lang: Language;
@@ -104,55 +92,34 @@ export function ParentPanel({
   const [confirmClear, setConfirmClear] = useState(false);
   const [copiedTsv, setCopiedTsv] = useState(false);
 
-  const isG3 = selectedChild.grade === 3;
   const activeModule = getChildModule(selectedChild);
-  const g1Config = mathGrade1Module.resolveConfig(selectedChild);
-  const g3Config = mathGrade3Module.resolveConfig(selectedChild);
-  const activeDifficulty: Difficulty = isG3 ? g3Config.difficulty : g1Config.difficulty;
-  const activeEnabledTopics: TopicKey[] = isG3 ? g3Config.enabledTopics : g1Config.enabledTopics;
-
+  const activeConfig = activeModule.resolveConfig(selectedChild);
+  const g3Config = 'timesTables' in activeConfig ? (activeConfig as G3ModuleConfig) : null;
   const coreTopics = activeModule.topics.filter((tp) => tp.group === 'core');
   const extraTopics = activeModule.topics.filter((tp) => tp.group === 'extra');
 
-  const commitPatch = (next: {
-    subject?: SubjectId;
-    grade?: GradeId;
-    g1?: typeof g1Config;
-    g3?: typeof g3Config;
-  }) => {
-    const resolvedG1 = next.g1 ?? g1Config;
-    const resolvedG3 = next.g3 ?? g3Config;
-    void onUpdateChildCurriculum(selectedChild.id, {
-      subject: next.subject ?? selectedChild.subject,
-      grade: next.grade ?? selectedChild.grade,
-      settings: syncLegacyG1Settings(resolvedG1),
-      moduleSettings: { 'math-g1': resolvedG1, 'math-g3': resolvedG3 },
-    });
-  };
+  const commitConfig = (config: BaseModuleConfig<any> | G3ModuleConfig) =>
+    void onUpdateChildCurriculum(
+      selectedChild.id,
+      buildCurriculumPatch(selectedChild, { moduleId: activeModule.id, config })
+    );
 
   const handleToggleTopic = (topicId: TopicKey) => {
-    if (isG3) {
-      const next = toggleInList(g3Config.enabledTopics, topicId as G3CategoryKey);
-      if (next) commitPatch({ g3: { ...g3Config, enabledTopics: next } });
-    } else {
-      const next = toggleInList(g1Config.enabledTopics, topicId as G1CategoryKey);
-      if (next) commitPatch({ g1: { ...g1Config, enabledTopics: next } });
-    }
+    const enabledTopics = toggleInList(activeConfig.enabledTopics, topicId);
+    if (enabledTopics) commitConfig({ ...activeConfig, enabledTopics });
   };
 
   const handleToggleTimesTable = (n: TimesTableNumber) => {
-    const next = toggleInList(g3Config.timesTables, n, (a, b) => a - b);
-    if (next) commitPatch({ g3: { ...g3Config, timesTables: next } });
+    if (!g3Config) return;
+    const timesTables = toggleInList(g3Config.timesTables, n, (a, b) => a - b);
+    if (timesTables) commitConfig({ ...g3Config, timesTables });
   };
 
   const effectiveFilterChildId =
     filterChildId === 'all' || childrenList.some((c) => c.id === filterChildId) ? filterChildId : 'all';
 
   const targetChildren = useMemo(
-    () =>
-      effectiveFilterChildId === 'all'
-        ? childrenList
-        : childrenList.filter((c) => c.id === effectiveFilterChildId),
+    () => (effectiveFilterChildId === 'all' ? childrenList : childrenList.filter((c) => c.id === effectiveFilterChildId)),
     [childrenList, effectiveFilterChildId]
   );
 
@@ -161,14 +128,12 @@ export function ParentPanel({
     [attempts, effectiveFilterChildId]
   );
 
-  const relevantTopicsForAnalytics = useMemo((): TopicKey[] => {
+  const relevantTopics = useMemo((): TopicKey[] => {
     const seen = new Set<TopicKey>();
     for (const child of targetChildren) {
       const mod = getChildModule(child);
-      const cfg = mod.resolveConfig(child) as { enabledTopics: TopicKey[] };
-      for (const tp of mod.topics) {
-        if (cfg.enabledTopics.includes(tp.id)) seen.add(tp.id);
-      }
+      const cfg = mod.resolveConfig(child);
+      for (const tp of mod.topics) if (cfg.enabledTopics.includes(tp.id)) seen.add(tp.id);
     }
     for (const a of filteredAttempts) seen.add(a.category);
     return Array.from(seen);
@@ -177,20 +142,15 @@ export function ParentPanel({
   const stats = useMemo(() => {
     const total = filteredAttempts.length;
     const firstTries = filteredAttempts.filter((a) => a.firstTry).length;
-    const pct = total > 0 ? Math.round((firstTries / total) * 100) : 0;
     const avgTime =
       total > 0
         ? filteredAttempts.reduce((sum, a) => sum + (Number.isFinite(a.durationSec) ? a.durationSec : 0), 0) / total
         : 0;
-    const totalStars = targetChildren.reduce((s, c) => s + c.stars, 0);
-    const bestStreak = targetChildren.reduce((s, c) => Math.max(s, c.bestStreak), 0);
-
-    const byCategory = relevantTopicsForAnalytics.map((key) => {
+    const byCategory = relevantTopics.map((key) => {
       const items = filteredAttempts.filter((a) => a.category === key);
       const ok = items.filter((a) => a.firstTry).length;
       return { key, total: items.length, ok, rate: items.length > 0 ? Math.round((ok / items.length) * 100) : 0 };
     });
-
     const days = Array.from({ length: 10 }, (_, idx) => {
       const d = new Date();
       d.setDate(d.getDate() - (9 - idx));
@@ -206,18 +166,17 @@ export function ParentPanel({
         rate: daily.length > 0 ? Math.round((ok / daily.length) * 100) : 0,
       };
     });
-
     return {
       total,
-      pct,
+      pct: total > 0 ? Math.round((firstTries / total) * 100) : 0,
       avgTime,
-      totalStars,
-      bestStreak,
+      totalStars: targetChildren.reduce((s, c) => s + c.stars, 0),
+      bestStreak: targetChildren.reduce((s, c) => Math.max(s, c.bestStreak), 0),
       byCategory,
       weakSpots: byCategory.filter((c) => c.total >= 3 && c.rate < 75),
       days,
     };
-  }, [filteredAttempts, targetChildren, relevantTopicsForAnalytics, t.htmlLang]);
+  }, [filteredAttempts, targetChildren, relevantTopics, t.htmlLang]);
 
   const handleSaveEdit = async (childId: string) => {
     const cleaned = editName.trim().slice(0, 40);
@@ -226,28 +185,25 @@ export function ParentPanel({
     setEditingChildId(null);
   };
 
-  const buildRows = () =>
-    filteredAttempts.map((a) =>
-      [
-        a.createdAt && typeof a.createdAt.toDate === 'function' ? a.createdAt.toDate().toISOString() : '',
-        a.childName,
-        String(a.grade),
-        a.category,
-        String(a.difficulty),
-        a.question,
-        a.expectedAnswer,
-        String(a.firstTry),
-        String(a.attemptsCount),
-        String(a.durationSec),
-        String(a.hintUsed),
-      ].map(sanitizeExportCell)
-    );
+  const formatTable = (sep: string, mapCell: (val: string) => string = (val) => val) =>
+    [
+      EXPORT_HEADER,
+      ...filteredAttempts.map((a) =>
+        [
+          a.createdAt && typeof a.createdAt.toDate === 'function' ? a.createdAt.toDate().toISOString() : '',
+          a.childName, String(a.grade), a.category, String(a.difficulty),
+          a.question, a.expectedAnswer, String(a.firstTry), String(a.attemptsCount),
+          String(a.durationSec), String(a.hintUsed),
+        ].map(sanitizeExportCell)
+      ),
+    ]
+      .map((row) => row.map(mapCell).join(sep))
+      .join('\n');
 
   const handleDownloadCsv = () => {
-    const csv = [EXPORT_HEADER, ...buildRows()]
-      .map((r) => r.map((v) => `"${v.replaceAll('"', '""')}"`).join(','))
-      .join('\n');
-    const url = URL.createObjectURL(new Blob([csv], { type: 'text/csv;charset=utf-8;' }));
+    const url = URL.createObjectURL(
+      new Blob([formatTable(',', (val) => `"${val.replaceAll('"', '""')}"`)], { type: 'text/csv;charset=utf-8;' })
+    );
     const link = document.createElement('a');
     link.href = url;
     link.download = 'mathe-fuchs-fortschritt.csv';
@@ -256,15 +212,14 @@ export function ParentPanel({
   };
 
   const handleCopyTsv = async () => {
-    const tsv = [EXPORT_HEADER, ...buildRows()].map((r) => r.join('\t')).join('\n');
-    await navigator.clipboard.writeText(tsv);
+    await navigator.clipboard.writeText(formatTable('\t'));
     setCopiedTsv(true);
     setTimeout(() => setCopiedTsv(false), 2000);
   };
 
   const renderTopicButton = (topic: TopicDefinition<any>) => {
-    const enabled = activeEnabledTopics.includes(topic.id);
-    const locked = enabled && activeEnabledTopics.length <= 1;
+    const enabled = activeConfig.enabledTopics.includes(topic.id);
+    const locked = enabled && activeConfig.enabledTopics.length <= 1;
     const copy = topic.copy[lang];
     return (
       <button
@@ -293,25 +248,15 @@ export function ParentPanel({
     );
   };
 
-  const level2Toggle =
-    !isG3 && activeDifficulty === 2
-      ? {
-          checked: g1Config.allowBridging,
-          title: t.allowBridgingTitle,
-          desc: t.allowBridgingDesc,
-          onChange: (allowBridging: boolean) => commitPatch({ g1: { ...g1Config, allowBridging } }),
-        }
-      : isG3 && activeDifficulty === 2 && g3Config.enabledTopics.includes('divide')
-        ? {
-            checked: g3Config.allowRemainders,
-            title: t.allowRemaindersTitle,
-            desc: t.allowRemaindersDesc,
-            onChange: (allowRemainders: boolean) => commitPatch({ g3: { ...g3Config, allowRemainders } }),
-          }
-        : null;
+  const toggleDef =
+    activeConfig.difficulty === 2 &&
+    activeModule.level2Toggle &&
+    (!activeModule.level2Toggle.isVisible || activeModule.level2Toggle.isVisible(activeConfig))
+      ? activeModule.level2Toggle
+      : null;
 
   const showTimesTableConfig =
-    isG3 && (g3Config.enabledTopics.includes('multiply') || g3Config.enabledTopics.includes('divide'));
+    g3Config && (g3Config.enabledTopics.includes('multiply') || g3Config.enabledTopics.includes('divide'));
 
   const kpiCards = [
     { label: t.kpiSolved, value: stats.total, border: 'border-amber-200', color: 'text-2xl text-slate-900' },
@@ -322,7 +267,7 @@ export function ParentPanel({
 
   return (
     <div className="safe-bottom mx-auto flex w-full max-w-3xl flex-1 flex-col gap-4 px-3 py-4 sm:px-4">
-      <div className="grid grid-cols-2 gap-2 rounded-2xl border-2 border-amber-200 bg-white p-1.5 shadow-xs">
+      <div role="tablist" className="grid grid-cols-2 gap-2 rounded-2xl border-2 border-amber-200 bg-white p-1.5 shadow-xs">
         {([
           { id: 'settings', label: t.tabs.settings, Icon: SlidersHorizontal },
           { id: 'progress', label: t.tabs.progress, Icon: BarChart3 },
@@ -330,6 +275,8 @@ export function ParentPanel({
           <button
             key={id}
             type="button"
+            role="tab"
+            aria-selected={tab === id}
             onClick={() => setTab(id)}
             className={`flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-extrabold transition sm:text-sm ${
               tab === id ? 'bg-slate-800 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'
@@ -343,7 +290,7 @@ export function ParentPanel({
 
       {tab === 'settings' ? (
         <div className="flex flex-col gap-4">
-          <section className="rounded-3xl border-2 border-amber-200 bg-white p-4 shadow-xs sm:p-5">
+          <section className="panel-card">
             <div className="mb-3">
               <h2 className="text-base font-extrabold text-slate-900">
                 {t.editChildSettings}: <span className="text-orange-600">{selectedChild.avatar} {selectedChild.name}</span>
@@ -357,25 +304,19 @@ export function ParentPanel({
                   type="button"
                   onClick={() => onSelectChild(child.id)}
                   className={`inline-flex items-center gap-1.5 rounded-xl border-2 px-3 py-1.5 text-sm font-bold transition ${
-                    child.id === selectedChild.id
-                      ? 'border-orange-500 bg-orange-100 text-orange-900'
-                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                    child.id === selectedChild.id ? 'border-orange-500 bg-orange-100 text-orange-900' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                   }`}
                 >
                   <span>{child.avatar}</span>
                   <span>{child.name}</span>
-                  <span className="rounded-md bg-white/85 px-1.5 py-0.5 text-[10px] font-black text-orange-800">
-                    {getChildModule(child).gradeLabel[lang]}
-                  </span>
-                  <span className="rounded-md bg-white/85 px-1.5 py-0.5 text-[10px] font-black text-slate-600">
-                    {t.levelBadge(getChildDifficulty(child))}
-                  </span>
+                  <span className="grade-badge bg-white/85 text-orange-800">{getChildModule(child).gradeLabel[lang]}</span>
+                  <span className="grade-badge bg-white/85 text-slate-600">{t.levelBadge(getChildDifficulty(child))}</span>
                 </button>
               ))}
             </div>
           </section>
 
-          <section className="rounded-3xl border-2 border-amber-200 bg-white p-4 shadow-xs sm:p-5">
+          <section className="panel-card">
             <div className="mb-3">
               <h3 className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
                 <GraduationCap className="h-4 w-4 text-orange-600" />
@@ -391,15 +332,16 @@ export function ParentPanel({
                     key={mod.id}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() => !selected && commitPatch({ subject: mod.subject, grade: mod.grade })}
+                    onClick={() =>
+                      !selected &&
+                      void onUpdateChildCurriculum(selectedChild.id, buildCurriculumPatch(selectedChild, { subject: mod.subject, grade: mod.grade }))
+                    }
                     className={`flex items-center justify-between rounded-2xl border-2 p-3 text-left transition ${
                       selected ? 'border-orange-500 bg-orange-50 text-orange-950 shadow-xs' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                     }`}
                   >
                     <div>
-                      <div className="text-sm font-extrabold">
-                        {mod.subjectLabel[lang]} • {mod.gradeLabel[lang]}
-                      </div>
+                      <div className="text-sm font-extrabold">{mod.subjectLabel[lang]} • {mod.gradeLabel[lang]}</div>
                       <div className="text-xs text-slate-600">Zyklus {mod.zyklus} • Lehrplan 21</div>
                     </div>
                     <span
@@ -415,21 +357,17 @@ export function ParentPanel({
             </div>
           </section>
 
-          <section className="rounded-3xl border-2 border-amber-200 bg-white p-4 shadow-xs sm:p-5">
+          <section className="panel-card">
             <div className="grid gap-2.5 sm:grid-cols-3">
               {([1, 2, 3] as Difficulty[]).map((level) => {
-                const selected = activeDifficulty === level;
+                const selected = activeConfig.difficulty === level;
                 const copy = activeModule.levels[lang][level];
                 return (
                   <button
                     key={level}
                     type="button"
                     aria-pressed={selected}
-                    onClick={() =>
-                      isG3
-                        ? commitPatch({ g3: { ...g3Config, difficulty: level } })
-                        : commitPatch({ g1: { ...g1Config, difficulty: level } })
-                    }
+                    onClick={() => commitConfig({ ...activeConfig, difficulty: level })}
                     className={`flex flex-col items-start gap-1 rounded-2xl border-2 p-3 text-left transition ${
                       selected ? 'border-sky-500 bg-sky-50 text-sky-950 shadow-xs' : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
                     }`}
@@ -440,25 +378,24 @@ export function ParentPanel({
                 );
               })}
             </div>
-
-            {level2Toggle && (
+            {toggleDef && (
               <label className="mt-3 flex cursor-pointer items-start gap-3 rounded-2xl border border-amber-200 bg-amber-50 p-3">
                 <input
                   type="checkbox"
-                  checked={level2Toggle.checked}
-                  onChange={(e) => level2Toggle.onChange(e.target.checked)}
+                  checked={toggleDef.getChecked(activeConfig)}
+                  onChange={(e) => commitConfig(toggleDef.setChecked(activeConfig, e.target.checked))}
                   className="mt-0.5 h-5 w-5 accent-orange-500"
                 />
                 <span>
-                  <span className="block text-sm font-extrabold text-amber-950">{level2Toggle.title}</span>
-                  <span className="block text-xs text-amber-800">{level2Toggle.desc}</span>
+                  <span className="block text-sm font-extrabold text-amber-950">{t[toggleDef.titleKey]}</span>
+                  <span className="block text-xs text-amber-800">{t[toggleDef.descKey]}</span>
                 </span>
               </label>
             )}
           </section>
 
-          {showTimesTableConfig && (
-            <section className="rounded-3xl border-2 border-violet-200 bg-white p-4 shadow-xs sm:p-5">
+          {showTimesTableConfig && g3Config && (
+            <section className="panel-card border-violet-200">
               <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                 <div>
                   <h3 className="text-sm font-extrabold text-slate-900">{t.timesTablesHeading}</h3>
@@ -473,7 +410,7 @@ export function ParentPanel({
                     <button
                       key={label}
                       type="button"
-                      onClick={() => commitPatch({ g3: { ...g3Config, timesTables: [...rows] } })}
+                      onClick={() => commitConfig({ ...g3Config, timesTables: [...rows] })}
                       className="rounded-lg border border-violet-300 bg-violet-50 px-2.5 py-1 text-[11px] font-extrabold text-violet-900 hover:bg-violet-100"
                     >
                       {label}
@@ -504,25 +441,19 @@ export function ParentPanel({
             </section>
           )}
 
-          <section className="rounded-3xl border-2 border-amber-200 bg-white p-4 shadow-xs sm:p-5">
+          <section className="panel-card">
             <div className="mb-3 flex flex-wrap items-baseline justify-between gap-2">
-              <h3 className="text-sm font-extrabold text-slate-900">
-                {t.categoriesHeading} ({activeModule.gradeLabel[lang]})
-              </h3>
+              <h3 className="text-sm font-extrabold text-slate-900">{t.categoriesHeading} ({activeModule.gradeLabel[lang]})</h3>
               <span className="text-[11px] font-semibold text-slate-500">{t.categoriesMinOne}</span>
             </div>
             {extraTopics.length > 0 && (
-              <div className="mb-2 text-xs font-extrabold tracking-wide text-slate-500 uppercase">
-                {t.coreCategoriesSubheading}
-              </div>
+              <div className="mb-2 text-xs font-extrabold tracking-wide text-slate-500 uppercase">{t.coreCategoriesSubheading}</div>
             )}
             <div className="grid gap-2.5 sm:grid-cols-2">{coreTopics.map(renderTopicButton)}</div>
             {extraTopics.length > 0 && (
               <div className="mt-5 border-t border-amber-100 pt-4">
                 <div className="mb-2">
-                  <div className="text-xs font-extrabold tracking-wide text-sky-800 uppercase">
-                    {t.extraCategoriesSubheading}
-                  </div>
+                  <div className="text-xs font-extrabold tracking-wide text-sky-800 uppercase">{t.extraCategoriesSubheading}</div>
                   <p className="text-xs text-slate-500">{t.extraCategoriesHint}</p>
                 </div>
                 <div className="grid gap-2.5 sm:grid-cols-2">{extraTopics.map(renderTopicButton)}</div>
@@ -530,7 +461,7 @@ export function ParentPanel({
             )}
           </section>
 
-          <section className="rounded-3xl border-2 border-amber-200 bg-white p-4 shadow-xs sm:p-5">
+          <section className="panel-card">
             <h3 className="mb-3 text-sm font-extrabold text-slate-900">{t.manageChildrenHeading}</h3>
             <div className="flex flex-col gap-2">
               {childrenList.map((child) => (
@@ -547,18 +478,10 @@ export function ParentPanel({
                           placeholder={t.childNamePlaceholder}
                           className="min-w-0 flex-1 rounded-xl border border-sky-300 bg-white px-3 py-1.5 text-sm font-bold"
                         />
-                        <button
-                          type="button"
-                          onClick={() => void handleSaveEdit(child.id)}
-                          className="rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-bold text-white"
-                        >
+                        <button type="button" onClick={() => void handleSaveEdit(child.id)} className="rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-bold text-white">
                           {t.save}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setEditingChildId(null)}
-                          className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-600"
-                        >
+                        <button type="button" onClick={() => setEditingChildId(null)} className="rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-bold text-slate-600">
                           {t.cancel}
                         </button>
                       </div>
@@ -571,9 +494,7 @@ export function ParentPanel({
                         <div>
                           <div className="flex items-center gap-1.5 text-sm font-extrabold text-slate-900">
                             <span>{child.name}</span>
-                            <span className="rounded-md bg-orange-100 px-1.5 py-0.5 text-[10px] font-black text-orange-900">
-                              {getChildModule(child).gradeLabel[lang]}
-                            </span>
+                            <span className="grade-badge">{getChildModule(child).gradeLabel[lang]}</span>
                           </div>
                           <div className="text-[11px] font-semibold text-slate-500">
                             ⭐ {child.stars} · 🔥 {child.streak} ({t.bestStreakLabel} {child.bestStreak}) · {t.levelBadge(getChildDifficulty(child))}
@@ -594,29 +515,28 @@ export function ParentPanel({
                           <Pencil className="h-3.5 w-3.5" />
                           <span>{t.rename}</span>
                         </button>
-                        {childrenList.length > 1 &&
-                          (confirmDeleteChildId === child.id ? (
-                            <button
-                              type="button"
-                              onClick={() => {
+                        {childrenList.length > 1 && (
+                          <button
+                            type="button"
+                            aria-label={confirmDeleteChildId === child.id ? t.confirmDelete : t.delete}
+                            onClick={() => {
+                              if (confirmDeleteChildId === child.id) {
                                 void onDeleteChild(child.id);
                                 setConfirmDeleteChildId(null);
-                              }}
-                              className="inline-flex h-8 items-center gap-1 rounded-lg bg-rose-600 px-2.5 text-xs font-bold text-white"
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                              <span>{t.confirmDelete}</span>
-                            </button>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => setConfirmDeleteChildId(child.id)}
-                              className="inline-flex h-8 items-center justify-center rounded-lg border border-rose-200 bg-rose-50 px-2.5 text-xs font-bold text-rose-700 hover:bg-rose-100"
-                              aria-label={t.delete}
-                            >
-                              <Trash2 className="h-3.5 w-3.5" />
-                            </button>
-                          ))}
+                              } else {
+                                setConfirmDeleteChildId(child.id);
+                              }
+                            }}
+                            className={`inline-flex h-8 items-center gap-1 rounded-lg px-2.5 text-xs font-bold ${
+                              confirmDeleteChildId === child.id
+                                ? 'bg-rose-600 text-white'
+                                : 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                            }`}
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            {confirmDeleteChildId === child.id && <span>{t.confirmDelete}</span>}
+                          </button>
+                        )}
                       </div>
                     </div>
                   )}
@@ -639,7 +559,7 @@ export function ParentPanel({
         </div>
       ) : (
         <div className="flex flex-col gap-4">
-          <section className="flex flex-wrap items-center justify-between gap-2 rounded-3xl border-2 border-amber-200 bg-white p-4 shadow-xs">
+          <section className="panel-card flex flex-wrap items-center justify-between gap-2 sm:p-4">
             <select
               value={effectiveFilterChildId}
               aria-label={t.progressFilterAria}
@@ -657,24 +577,21 @@ export function ParentPanel({
               ))}
             </select>
             <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={handleDownloadCsv}
-                disabled={filteredAttempts.length === 0}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-45"
-              >
-                <Download className="h-3.5 w-3.5" />
-                <span>{t.exportCsv}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleCopyTsv()}
-                disabled={filteredAttempts.length === 0}
-                className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-45"
-              >
-                <Copy className="h-3.5 w-3.5" />
-                <span>{copiedTsv ? t.copiedTsv : t.copyTsv}</span>
-              </button>
+              {([
+                { Icon: Download, label: t.exportCsv, onClick: handleDownloadCsv },
+                { Icon: Copy, label: copiedTsv ? t.copiedTsv : t.copyTsv, onClick: () => void handleCopyTsv() },
+              ] as const).map(({ Icon, label, onClick }) => (
+                <button
+                  key={label}
+                  type="button"
+                  onClick={onClick}
+                  disabled={filteredAttempts.length === 0}
+                  className="inline-flex items-center gap-1 rounded-xl border border-slate-300 bg-slate-50 px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 disabled:opacity-45"
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{label}</span>
+                </button>
+              ))}
               {filteredAttempts.length > 0 && (
                 <button
                   type="button"
@@ -687,9 +604,7 @@ export function ParentPanel({
                     }
                   }}
                   className={`inline-flex items-center gap-1 rounded-xl px-3 py-1.5 text-xs font-bold ${
-                    confirmClear
-                      ? 'bg-rose-600 text-white'
-                      : 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
+                    confirmClear ? 'bg-rose-600 text-white' : 'border border-rose-200 bg-rose-50 text-rose-700 hover:bg-rose-100'
                   }`}
                 >
                   <Trash2 className="h-3.5 w-3.5" />
@@ -718,24 +633,19 @@ export function ParentPanel({
             </div>
           )}
 
-          <section className="rounded-3xl border-2 border-amber-200 bg-white p-4 shadow-xs sm:p-5">
+          <section className="panel-card">
             <h3 className="mb-3 text-sm font-extrabold text-slate-900">{t.byCategoryTitle}</h3>
             <div className="flex flex-col gap-2.5">
               {stats.byCategory.map((item) => (
                 <div key={item.key} className="flex flex-col gap-1">
                   <div className="flex items-center justify-between text-xs font-bold">
                     <span className="text-slate-700">{getTopicCopy(item.key, lang).short}</span>
-                    <span className="text-slate-500">
-                      {item.total > 0 ? `${item.ok}/${item.total} (${item.rate}%)` : '–'}
-                    </span>
+                    <span className="text-slate-500">{item.total > 0 ? `${item.ok}/${item.total} (${item.rate}%)` : '–'}</span>
                   </div>
                   <div className="h-3 w-full overflow-hidden rounded-full bg-slate-100">
                     <div
                       className="h-full rounded-full transition-all duration-500"
-                      style={{
-                        width: `${item.total > 0 ? Math.max(item.rate, 4) : 0}%`,
-                        backgroundColor: getTopicColor(item.key),
-                      }}
+                      style={{ width: `${item.total > 0 ? Math.max(item.rate, 4) : 0}%`, backgroundColor: getTopicColor(item.key) }}
                     />
                   </div>
                 </div>
@@ -743,14 +653,12 @@ export function ParentPanel({
             </div>
           </section>
 
-          <section className="rounded-3xl border-2 border-amber-200 bg-white p-4 shadow-xs sm:p-5">
+          <section className="panel-card">
             <h3 className="mb-3 text-sm font-extrabold text-slate-900">{t.last10DaysTitle}</h3>
             <div className="grid grid-cols-10 items-end gap-1 sm:gap-2">
               {stats.days.map((d) => (
                 <div key={d.key} className="flex flex-col items-center gap-1">
-                  <span className="text-[9px] font-bold text-slate-500 sm:text-[10px]">
-                    {d.total > 0 ? `${d.rate}%` : '–'}
-                  </span>
+                  <span className="text-[9px] font-bold text-slate-500 sm:text-[10px]">{d.total > 0 ? `${d.rate}%` : '–'}</span>
                   <div className="flex h-20 w-full max-w-[30px] items-end overflow-hidden rounded-lg bg-slate-100">
                     <div
                       className="w-full rounded-lg bg-gradient-to-t from-orange-500 to-amber-400 transition-all duration-500"
@@ -763,7 +671,7 @@ export function ParentPanel({
             </div>
           </section>
 
-          <section className="rounded-3xl border-2 border-amber-200 bg-white p-4 shadow-xs sm:p-5">
+          <section className="panel-card">
             <h3 className="mb-3 text-sm font-extrabold text-slate-900">{t.recentAttemptsTitle}</h3>
             {filteredAttempts.length === 0 ? (
               <p className="py-4 text-center text-sm text-slate-500">{t.noAttemptsYet}</p>
@@ -775,9 +683,7 @@ export function ParentPanel({
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span className="h-2 w-2 rounded-full" style={{ backgroundColor: getTopicColor(a.category) }} />
                         <span className="font-extrabold text-slate-800">{a.childName}</span>
-                        <span className="rounded bg-orange-100 px-1.5 py-0.5 text-[10px] font-black text-orange-900">
-                          {getCurriculumModule(a.subject, a.grade).gradeLabel[lang]}
-                        </span>
+                        <span className="grade-badge">{getCurriculumModule(a.subject, a.grade).gradeLabel[lang]}</span>
                         <span className="text-slate-500">·</span>
                         <span className="truncate font-semibold text-slate-700">{a.question}</span>
                         <span className="font-bold text-slate-500">→ {a.expectedAnswer}</span>

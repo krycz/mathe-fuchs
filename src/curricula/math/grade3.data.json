@@ -1,0 +1,263 @@
+{
+  "subjectLabel": { "de": "Mathematik", "en": "Mathematics" },
+  "gradeLabel": { "de": "3. Klasse", "en": "3rd Grade" },
+  "subtitle": { "de": "3. Klasse • Lehrplan 21", "en": "3rd Grade • Swiss Lehrplan 21" },
+  "hintButtonLabel": { "de": "Tipp & Rechenhilfe", "en": "Hint & Visual Aid" },
+  "retryHintMessage": {
+    "de": "Fast! Schau dir die Rechenhilfe an und versuche es noch einmal.",
+    "en": "Almost! Check the visual helper and try again."
+  },
+  "topics": [
+    {
+      "id": "placevalue",
+      "color": "#f97316",
+      "defaultEnabled": true,
+      "group": "core",
+      "copy": {
+        "de": { "name": "Tausenderraum & Stellenwerte (bis 1'000)", "short": "Tausenderraum", "desc": "Hunderter, Zehner, Einer, Zahlenstrahl, Nachbarzahlen & Ergänzen auf 1'000." },
+        "en": { "name": "Numbers & Place Value (up to 1,000)", "short": "Place Value", "desc": "Hundreds, tens, ones, number line, neighbor numbers & complements to 1,000." }
+      }
+    },
+    {
+      "id": "addsub1000",
+      "color": "#3b82f6",
+      "defaultEnabled": true,
+      "group": "core",
+      "copy": {
+        "de": { "name": "Plus & Minus bis 1'000", "short": "Plus & Minus 1'000", "desc": "Kopfrechnen, Hunderterübergang, Platzhalter sowie Verdoppeln & Halbieren bis 1'000." },
+        "en": { "name": "Plus & Minus up to 1,000", "short": "Plus & Minus 1,000", "desc": "Mental addition & subtraction across hundreds, missing operands, doubling & halving." }
+      }
+    },
+    {
+      "id": "multiply",
+      "color": "#8b5cf6",
+      "defaultEnabled": true,
+      "group": "core",
+      "copy": {
+        "de": { "name": "Kleines Einmaleins (1×1) & Zehnereinmaleins", "short": "Einmaleins (1×1)", "desc": "Wählbare 1×1-Reihen (2er bis 10er), Tauschaufgaben & auf Stufe 3 Zehnereinmaleins." },
+        "en": { "name": "Times Tables (1×1) & Tens Multiples", "short": "Times Tables", "desc": "Selectable multiplication rows (2–10), missing factors & tens multiples on Level 3." }
+      }
+    },
+    {
+      "id": "divide",
+      "color": "#ec4899",
+      "defaultEnabled": true,
+      "group": "core",
+      "copy": {
+        "de": { "name": "Division & Teilen mit Rest (:)", "short": "Division (:)", "desc": "Geteiltaufgaben passend zu den gewählten 1×1-Reihen, mit und ohne Rest." },
+        "en": { "name": "Division & Remainders (:)", "short": "Division (:)", "desc": "Division matching your selected times tables, exact and with remainders." }
+      }
+    },
+    {
+      "id": "money1000",
+      "color": "#eab308",
+      "defaultEnabled": true,
+      "group": "core",
+      "copy": {
+        "de": { "name": "Schweizer Geld: Noten, Münzen & Rückgeld", "short": "Noten & Rückgeld", "desc": "Schweizer Banknoten (10–200 Fr.) & Münzen, Franken/Rappen umrechnen und Rückgeld." },
+        "en": { "name": "Swiss Money: Banknotes, Coins & Change", "short": "Notes & Change", "desc": "Swiss banknotes (10–200 Fr.) & coins, Francs/Rappen conversions, and making change." }
+      }
+    },
+    {
+      "id": "measures",
+      "color": "#10b981",
+      "defaultEnabled": true,
+      "group": "core",
+      "copy": {
+        "de": { "name": "Grössen, Masse & Zeitspannen", "short": "Grössen & Zeit", "desc": "Längen (mm/cm/m/km), Gewichte (g/kg), Hohlmasse (dl/l) sowie Uhrzeit & Zeitspannen." },
+        "en": { "name": "Measurements, Units & Elapsed Time", "short": "Units & Time", "desc": "Length (mm/cm/m/km), weight (g/kg), volume (dl/l), analog clocks & time durations." }
+      }
+    },
+    {
+      "id": "geometry",
+      "color": "#06b6d4",
+      "defaultEnabled": false,
+      "group": "extra",
+      "copy": {
+        "de": { "name": "Formen, Körper & Symmetrie (MA.2)", "short": "Formen & Körper", "desc": "Würfel, Quader, Pyramide, Zylinder (Ecken/Kanten/Flächen), Symmetrieachsen & Kopfgeometrie." },
+        "en": { "name": "Shapes, 3D Solids & Symmetry (MA.2)", "short": "Shapes & Solids", "desc": "3D solids (vertices/edges/faces), lines of symmetry, opposite dice faces & cube buildings." }
+      }
+    },
+    {
+      "id": "patterns",
+      "color": "#f43f5e",
+      "defaultEnabled": false,
+      "group": "extra",
+      "copy": {
+        "de": { "name": "Zahlenmauern & Zahlenfolgen (MA.1.B)", "short": "Mauern & Folgen", "desc": "Fehlende Steine in Zahlenmauern berechnen und Zahlengesetze in Folgen fortsetzen." },
+        "en": { "name": "Number Pyramids & Sequences (MA.1.B)", "short": "Pyramids & Patterns", "desc": "Find missing bricks in Swiss number pyramids and continue number sequences." }
+      }
+    },
+    {
+      "id": "worddata",
+      "color": "#6366f1",
+      "defaultEnabled": false,
+      "group": "extra",
+      "copy": {
+        "de": { "name": "Sachaufgaben & Säulendiagramme (MA.3)", "short": "Sachrechnen & Daten", "desc": "Kurze Rechengeschichten aus dem Alltag lösen und Säulendiagramme auswerten." },
+        "en": { "name": "Word Problems & Bar Charts (MA.3)", "short": "Stories & Charts", "desc": "Solve everyday math word problems and read/compare values from bar charts." }
+      }
+    }
+  ],
+  "unitConversions": [
+    {
+      "big": "m",
+      "small": "cm",
+      "factor": 100,
+      "maxBig": [9, 8],
+      "rule": { "de": "1 m = 100 cm", "en": "1 m = 100 cm" },
+      "parts": [5, 15, 25, 40, 65, 80],
+      "diff1": true,
+      "diff2": true,
+      "sub": { "kind": "range", "min": 15, "max": 85 }
+    },
+    {
+      "big": "cm",
+      "small": "mm",
+      "factor": 10,
+      "maxBig": [9, 9],
+      "rule": { "de": "1 cm = 10 mm", "en": "1 cm = 10 mm" },
+      "parts": [],
+      "diff1": true,
+      "diff2": false
+    },
+    {
+      "big": "l",
+      "small": "dl",
+      "factor": 10,
+      "maxBig": [9, 6],
+      "rule": { "de": "1 Liter (l) = 10 Deziliter (dl)", "en": "1 liter (l) = 10 deciliters (dl)" },
+      "parts": [1, 2, 3, 4, 5, 6, 7, 8, 9],
+      "diff1": true,
+      "diff2": true
+    },
+    {
+      "big": "kg",
+      "small": "g",
+      "factor": 1000,
+      "maxBig": [5, 4],
+      "rule": { "de": "1 kg = 1'000 g", "en": "1 kg = 1,000 g" },
+      "parts": [50, 200, 350, 500, 750],
+      "diff1": true,
+      "diff2": true,
+      "sub": { "kind": "choices", "values": [150, 250, 350, 400, 650, 750] }
+    },
+    {
+      "big": "km",
+      "small": "m",
+      "factor": 1000,
+      "maxBig": [4, 4],
+      "rule": { "de": "1 km = 1'000 m", "en": "1 km = 1,000 m" },
+      "parts": [50, 120, 250, 400, 750],
+      "diff1": false,
+      "diff2": true
+    }
+  ],
+  "solids": {
+    "cube": {
+      "label": { "de": "Würfel", "en": "Cube" },
+      "articleDe": "ein",
+      "faces": 6,
+      "edges": 12,
+      "vertices": 8,
+      "desc": {
+        "de": "Ich habe 6 gleich grosse quadratische Flächen, 12 Kanten und 8 Ecken.",
+        "en": "I have 6 equal square faces, 12 edges, and 8 vertices."
+      }
+    },
+    "cuboid": {
+      "label": { "de": "Quader", "en": "Cuboid" },
+      "articleDe": "ein",
+      "faces": 6,
+      "edges": 12,
+      "vertices": 8,
+      "desc": {
+        "de": "Ich habe 6 rechteckige Flächen, 12 Kanten und 8 Ecken.",
+        "en": "I have 6 rectangular faces, 12 edges, and 8 vertices."
+      }
+    },
+    "pyramid": {
+      "label": { "de": "Pyramide", "en": "Square Pyramid" },
+      "articleDe": "eine",
+      "faces": 5,
+      "edges": 8,
+      "vertices": 5,
+      "desc": {
+        "de": "Ich habe 1 quadratische Grundfläche, 4 Dreiecke, 8 Kanten und 5 Ecken.",
+        "en": "I have 1 square base, 4 triangles, 8 edges, and 5 vertices."
+      }
+    },
+    "cylinder": {
+      "label": { "de": "Zylinder", "en": "Cylinder" },
+      "articleDe": "ein",
+      "faces": 3,
+      "edges": 2,
+      "vertices": 0,
+      "desc": {
+        "de": "Ich habe 2 runde Kreisflächen, 1 gekrümmte Mantelfläche und 0 Ecken.",
+        "en": "I have 2 flat circular faces, 1 curved surface, and 0 vertices."
+      }
+    },
+    "cone": {
+      "label": { "de": "Kegel", "en": "Cone" },
+      "articleDe": "ein",
+      "faces": 2,
+      "edges": 1,
+      "vertices": 1,
+      "desc": {
+        "de": "Ich habe 1 Kreisfläche unten und 1 Spitze oben.",
+        "en": "I have 1 flat circular base and 1 apex at the top."
+      }
+    },
+    "sphere": {
+      "label": { "de": "Kugel", "en": "Sphere" },
+      "articleDe": "eine",
+      "faces": 1,
+      "edges": 0,
+      "vertices": 0,
+      "desc": {
+        "de": "Ich bin ganz rund und habe 0 Ecken und 0 Kanten.",
+        "en": "I am completely round with 0 vertices and 0 edges."
+      }
+    }
+  },
+  "symmetryShapes": [
+    { "shape": "butterfly", "axes": 1, "name": { "de": "Schmetterling", "en": "Butterfly" } },
+    { "shape": "heart", "axes": 1, "name": { "de": "Herz", "en": "Heart" } },
+    { "shape": "arrow", "axes": 1, "name": { "de": "Pfeil", "en": "Arrow" } },
+    { "shape": "isoscelesTriangle", "axes": 1, "name": { "de": "Gleichschenkliges Dreieck", "en": "Isosceles triangle" } },
+    { "shape": "rectangle", "axes": 2, "name": { "de": "Rechteck", "en": "Rectangle" } },
+    { "shape": "equilateralTriangle", "axes": 3, "name": { "de": "Gleichseitiges Dreieck", "en": "Equilateral triangle" } },
+    { "shape": "square", "axes": 4, "name": { "de": "Quadrat", "en": "Square" } },
+    { "shape": "parallelogram", "axes": 0, "name": { "de": "Parallelogramm", "en": "Parallelogram" } }
+  ],
+  "propLabels": {
+    "vertices": { "de": "Ecken", "en": "vertices (corners)" },
+    "edges": { "de": "Kanten", "en": "edges" },
+    "faces": { "de": "Flächen", "en": "faces" }
+  },
+  "diceOrientations": [
+    [1, 2, 3], [2, 3, 1], [3, 1, 2], [6, 5, 4], [5, 4, 6], [4, 6, 5], [2, 6, 3], [5, 1, 4]
+  ],
+  "barChart": {
+    "title": { "de": "Lieblingsfrüchte (Stimmen)", "en": "Favorite Fruits (Votes)" },
+    "series": [
+      { "label": { "de": "Äpfel", "en": "Apples" }, "color": "#ef4444" },
+      { "label": { "de": "Beeren", "en": "Berries" }, "color": "#8b5cf6" },
+      { "label": { "de": "Birnen", "en": "Pears" }, "color": "#10b981" },
+      { "label": { "de": "Trauben", "en": "Grapes" }, "color": "#f59e0b" }
+    ]
+  },
+  "levels": {
+    "de": {
+      "1": { "title": "Stufe 1 (Einstieg)", "desc": "Hunderter & Zehner bis 1'000, Kernaufgaben im 1×1, genaue Division & visuelle Hilfen." },
+      "2": { "title": "Stufe 2 (Sicher)", "desc": "Ganzer Tausenderraum mit Übergängen, alle gewählten 1×1-Reihen, Rückgeld & Zeitspannen." },
+      "3": { "title": "Stufe 3 (Knacknuss)", "desc": "Zehnereinmaleins, Teilen mit Rest, Platzhalter, Grössen-Vergleiche & mehrschrittige Aufgaben." }
+    },
+    "en": {
+      "1": { "title": "Level 1 (Starter)", "desc": "Clean hundreds & tens up to 1,000, core times tables, exact division & visual helpers shown." },
+      "2": { "title": "Level 2 (Confident)", "desc": "Full 1,000 range with regrouping, all selected times tables, making change & elapsed time." },
+      "3": { "title": "Level 3 (Challenge)", "desc": "Tens multiples, division with remainders, missing operands, unit traps & multi-step problems." }
+    }
+  }
+}

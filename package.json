@@ -9,11 +9,12 @@
     "start": "node server.js"
   },
   "dependencies": {
-    "express": "^4.21.2",
     "firebase": "^11.6.0",
     "lucide-react": "^0.475.0",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "sirv": "^3.0.2",
+    "valibot": "^1.6.0"
   },
   "devDependencies": {
     "@firebase/eslint-plugin-security-rules": "0.0.2",

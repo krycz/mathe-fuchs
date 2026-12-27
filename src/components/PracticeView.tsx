@@ -293,7 +293,7 @@ export function PracticeView({
                 type="button"
                 disabled={isSuccess || submitting}
                 onClick={() => onSubmitAnswer(sign)}
-                className="flex h-16 items-center justify-center rounded-2xl border-2 border-b-4 border-sky-300 bg-gradient-to-b from-sky-50 to-sky-100 text-3xl font-black text-sky-900 transition hover:from-sky-100 hover:to-sky-200 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-20 sm:text-4xl"
+                className="key-3d h-16 border-sky-300 bg-gradient-to-b from-sky-50 to-sky-100 text-3xl text-sky-900 hover:from-sky-100 hover:to-sky-200 sm:h-20 sm:text-4xl"
               >
                 {sign}
               </button>
@@ -307,7 +307,7 @@ export function PracticeView({
                 type="button"
                 disabled={isSuccess || submitting}
                 onClick={() => onSubmitAnswer(opt.value)}
-                className={`flex min-h-[56px] items-center justify-center rounded-2xl border-2 border-b-4 px-3 py-2.5 text-center text-base font-black transition active:translate-y-0.5 active:border-b-2 disabled:opacity-55 sm:min-h-[64px] sm:text-lg ${
+                className={`key-3d min-h-[56px] px-3 py-2.5 text-center text-base disabled:opacity-55 sm:min-h-[64px] sm:text-lg ${
                   userInput === opt.value && isSuccess
                     ? 'border-emerald-500 bg-emerald-100 text-emerald-900'
                     : 'border-sky-300 bg-gradient-to-b from-sky-50 to-sky-100 text-sky-950 hover:from-sky-100 hover:to-sky-200'
@@ -340,7 +340,7 @@ export function PracticeView({
                   disabled={isSuccess || submitting}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => onDigit(digit)}
-                  className="flex h-12 items-center justify-center rounded-2xl border-2 border-b-4 border-slate-300 bg-slate-50 text-xl font-black text-slate-800 transition hover:bg-sky-50 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-14 sm:text-2xl"
+                  className="key-3d h-12 border-slate-300 bg-slate-50 text-xl text-slate-800 hover:bg-sky-50 sm:h-14 sm:text-2xl"
                 >
                   {digit}
                 </button>
@@ -352,7 +352,7 @@ export function PracticeView({
                 disabled={isSuccess || submitting}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={onBackspace}
-                className="flex h-12 items-center justify-center gap-1.5 rounded-2xl border-2 border-b-4 border-rose-300 bg-rose-100 px-3 text-sm font-extrabold text-rose-800 transition hover:bg-rose-200 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-14 sm:text-base"
+                className="key-3d h-12 gap-1.5 border-rose-300 bg-rose-100 px-3 text-sm font-extrabold text-rose-800 hover:bg-rose-200 sm:h-14 sm:text-base"
               >
                 <Delete className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" />
                 <span>{t.clearBtn}</span>
@@ -361,7 +361,7 @@ export function PracticeView({
                 type="button"
                 disabled={isSuccess || submitting || !canSubmitNumber}
                 onClick={() => onSubmitAnswer()}
-                className="flex h-12 items-center justify-center gap-1.5 rounded-2xl border-2 border-b-4 border-orange-700 bg-gradient-to-r from-orange-500 to-amber-500 px-3 text-sm font-extrabold text-white transition hover:from-orange-600 hover:to-amber-600 active:translate-y-0.5 active:border-b-2 disabled:opacity-45 sm:h-14 sm:text-base"
+                className="key-3d h-12 gap-1.5 border-orange-700 bg-gradient-to-r from-orange-500 to-amber-500 px-3 text-sm font-extrabold text-white hover:from-orange-600 hover:to-amber-600 disabled:opacity-45 sm:h-14 sm:text-base"
               >
                 <Check className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" />
                 <span>{t.checkBtn}</span>
