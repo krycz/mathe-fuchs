@@ -1,0 +1,600 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Math Fox (Mathe-Fuchs) • User Guide</title>
+    <meta
+      name="description"
+      content="Parent and child user guide for Math Fox (Swiss Lehrplan 21, 1st and 3rd Grade)."
+    />
+    <link rel="icon" type="image/svg+xml" href="/fox-icon.svg" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="/">
+          <img class="brand-icon" src="/fox-icon.svg" alt="" width="38" height="38" />
+          <span class="brand-text">
+            <span class="brand-title-row">
+              <span class="brand-title">Math Fox</span>
+              <span class="ch-badge">CH</span>
+            </span>
+            <span class="brand-subtitle">User Guide • Swiss Lehrplan 21</span>
+          </span>
+        </a>
+        <div class="topbar-actions">
+          <a class="lang-switch" href="de.html" hreflang="de-CH" lang="de-CH">DE</a>
+          <a class="btn-app" href="/">Open App</a>
+        </div>
+      </div>
+    </header>
+
+    <main class="container">
+      <section class="hero">
+        <h1>User Guide</h1>
+        <p>
+          <strong>Math Fox</strong> is a friendly, mobile-first math practice web app aligned with
+          the Swiss <strong>Lehrplan 21</strong> curriculum for <strong>1st Grade</strong>
+          (<em>1. Klasse</em>) and <strong>3rd Grade</strong> (<em>3. Klasse</em>). Tap any
+          screenshot to view it larger.
+        </p>
+      </section>
+
+      <nav aria-label="Contents">
+        <ul class="toc">
+          <li><a href="#quick-start">1. Quick Start</a></li>
+          <li><a href="#practice">2. Practicing</a></li>
+          <li><a href="#profiles">3. Child Profiles</a></li>
+          <li><a href="#parent-settings">4. Tasks &amp; Difficulty</a></li>
+          <li><a href="#parent-progress">5. Progress Analytics</a></li>
+          <li><a href="#account">6. Account &amp; Help</a></li>
+        </ul>
+      </nav>
+
+      <!-- 1. Quick Start -->
+      <section class="card" id="quick-start">
+        <h2><span class="step-badge">1</span> Quick Start</h2>
+        <ol>
+          <li>
+            Open <a href="https://mathe-fuchs.cloud.run">mathe-fuchs.cloud.run</a> on a phone,
+            tablet, or computer.
+          </li>
+          <li>
+            <strong>Try it right away:</strong> The app starts in <strong>Preview</strong> mode so
+            you can immediately explore and solve problems without signing in.
+          </li>
+          <li>
+            <strong>Save progress across devices:</strong> Tap <strong>Sign in with Google</strong>
+            in the top bar (or when prompted after solving a problem). Signing in saves your
+            results, lets you create and manage multiple child profiles, and unlocks
+            <strong>Parent Controls</strong>.
+          </li>
+          <li>
+            <strong>Switch language:</strong> Tap the <strong>DE</strong> / <strong>EN</strong>
+            button in the top-right corner to toggle between German and English. When signed in,
+            your language preference is saved for the whole family account.
+          </li>
+        </ol>
+        <div class="callout">
+          <strong>Tip — Add to Home Screen:</strong> On iOS (Safari:
+          <em>Share → Add to Home Screen</em>) or Android (Chrome:
+          <em>Menu → Add to Home screen</em>), Math Fox opens full-screen like an app.
+        </div>
+      </section>
+
+      <!-- 2. Practicing -->
+      <section class="card" id="practice">
+        <h2><span class="step-badge">2</span> Practicing (For Kids)</h2>
+
+        <h3>Screen Overview</h3>
+        <ul>
+          <li>
+            <strong>Top bar:</strong> Shows the selected child's avatar, name, grade level, sync
+            status, the <strong>?</strong> button for this guide, total <strong>stars</strong>
+            (⭐), and current <strong>streak</strong> (🔥).
+          </li>
+          <li>
+            <strong>Problem card:</strong> Displays the colored topic badge, difficulty badge
+            (<strong>Level 1–3</strong>), question prompt, optional story box or visual aid, and
+            the answer area (the grade level is shown in the top bar's child selector).
+          </li>
+        </ul>
+
+        <div class="shot-pair">
+          <figure class="shot">
+            <img
+              src="images/en/practice-g1.png"
+              alt="1st Grade practice screen with 8 + 5 equation, interactive 20-frame visual helper, and number pad"
+              loading="lazy"
+            />
+            <figcaption>
+              1st Grade: problem with interactive 20-frame helper and number pad (click to zoom).
+            </figcaption>
+          </figure>
+          <figure class="shot">
+            <img
+              src="images/en/practice-g3-division.png"
+              alt="3rd Grade division with remainder problem 32 : 6 showing the 100-dot array helper, Quotient and Remainder boxes, and slot switcher"
+              loading="lazy"
+            />
+            <figcaption>
+              3rd Grade: division with remainder (Quotient + R) and 100-dot array helper.
+            </figcaption>
+          </figure>
+        </div>
+
+        <h3>Answering Different Question Types</h3>
+        <ul>
+          <li>
+            <strong>Number pad:</strong> Tap the digits <code>0–9</code>, tap
+            <strong>Clear</strong> to delete the last digit, and tap <strong>Check</strong> to
+            submit.
+          </li>
+          <li>
+            <strong>Comparisons (<code>&lt;</code>, <code>=</code>, <code>&gt;</code>):</strong>
+            Tap the matching symbol button to compare the left and right sides.
+          </li>
+          <li>
+            <strong>Multiple choice:</strong> Tap one of the answer cards directly.
+          </li>
+          <li>
+            <strong>Division with remainder (Quotient and R):</strong> Enter the quotient first,
+            then switch to the remainder box by tapping it directly or tapping
+            <strong>Next: Remainder →</strong> (<strong>→ R</strong> on narrow screens) between
+            <strong>Clear</strong> and <strong>Check</strong>. Tap <strong>Check</strong> once both
+            boxes are filled.
+          </li>
+        </ul>
+
+        <h3>Keyboard Shortcuts (Laptop &amp; Desktop)</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Key</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><kbd>0</kbd>–<kbd>9</kbd></td>
+                <td>Type digits</td>
+              </tr>
+              <tr>
+                <td><kbd>Backspace</kbd></td>
+                <td>Delete last digit (moves back to quotient if remainder is empty)</td>
+              </tr>
+              <tr>
+                <td><kbd>Enter</kbd></td>
+                <td>
+                  Submit answer (in division with remainder, moves to the remainder box if it is
+                  empty). After solving, advances to the next problem
+                </td>
+              </tr>
+              <tr>
+                <td><kbd>Space</kbd></td>
+                <td>
+                  In division with remainder, switches between quotient and remainder. After
+                  solving, advances to the next problem
+                </td>
+              </tr>
+              <tr>
+                <td><kbd>&lt;</kbd> <kbd>=</kbd> <kbd>&gt;</kbd></td>
+                <td>Select a comparison symbol</td>
+              </tr>
+              <tr>
+                <td><kbd>1</kbd>–<kbd>4</kbd></td>
+                <td>Pick a multiple-choice option</td>
+              </tr>
+              <tr>
+                <td><kbd>R</kbd> / <kbd>←</kbd> / <kbd>→</kbd></td>
+                <td>Switch between quotient and remainder boxes</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Hints &amp; Visual Aids</h3>
+        <ul>
+          <li>
+            Tap <strong>Hint &amp; 20-Frame</strong> (1st Grade) or
+            <strong>Hint &amp; Visual Aid</strong> (3rd Grade) whenever a problem offers an
+            optional helper. Tap <strong>Hide Hint</strong> to close it.
+          </li>
+          <li>
+            If an answer is incorrect, the app keeps the problem open, encourages another try, and
+            automatically displays the visual helper.
+          </li>
+          <li>
+            <strong>Interactive 20-frame (1st Grade):</strong> Tap empty circles to place or clear
+            your own counting dots, and tap <strong>Clear helper dots</strong> to reset them.
+          </li>
+          <li>
+            <strong>Visual helpers by grade:</strong>
+            <ul>
+              <li>
+                <strong>1st Grade:</strong> 20-frame (<em>Zwanzigerfeld</em>), doubling and
+                halving dot rows, comparison dot bars, and Swiss coins.
+              </li>
+              <li>
+                <strong>3rd Grade:</strong> Place-value blocks (Hundreds / Tens / Ones), number
+                line with jumps, 100-dot array, Swiss banknotes and coins, analog clocks (single
+                and start/end), Swiss number pyramids, 3D solids, shapes with symmetry axes, dice
+                (opposite faces always add up to 7), isometric cube buildings, bar charts, and
+                step-by-step mental math strategies.
+              </li>
+            </ul>
+          </li>
+        </ul>
+
+        <h3>Stars, Streaks &amp; Praise</h3>
+        <ul>
+          <li>
+            Every solved problem earns <strong>+1 star</strong> (⭐), whether solved on the first
+            try or after a hint.
+          </li>
+          <li>
+            Solving on the <strong>first try</strong> increases the <strong>streak</strong> (🔥)
+            and updates the child's <strong>Best</strong> streak.
+          </li>
+          <li>
+            An incorrect attempt resets the current streak to <code>0</code> and shows the visual
+            aid so the child can finish the problem and still earn the star.
+          </li>
+          <li>
+            Praise messages match the child's chosen animal avatar (for example,
+            <em>clever fox</em> or <em>clever panda</em>).
+          </li>
+        </ul>
+      </section>
+
+      <!-- 3. Child Profiles -->
+      <section class="card" id="profiles">
+        <h2><span class="step-badge">3</span> Child Profiles</h2>
+        <figure class="shot shot-header">
+          <img
+            src="images/en/header.png"
+            alt="Math Fox top bar showing language toggle, Help button, Parent Controls button, child selector, Saved indicator, stars, and streak"
+            loading="lazy"
+          />
+          <figcaption>
+            Top bar: language (<code>DE</code>), Help (<code>?</code>), Parent Controls, child
+            selector, <code>+</code> button, <em>Saved</em> status, stars &amp; streak.
+          </figcaption>
+        </figure>
+        <ul>
+          <li>
+            <strong>Switch children:</strong> Use the dropdown menu in the top bar (shows each
+            child's avatar, name, and fixed grade).
+          </li>
+          <li>
+            <strong>Add a child:</strong> Tap the <strong>+</strong> button next to the child
+            selector in the top bar, or use <strong>Manage children</strong> inside
+            <strong>Parent Controls</strong>. Enter a first name (up to 40 characters), choose one
+            of 10 animal avatars (<span class="avatar-strip">🦊🐻🐰🐼🦁🐸🐨🦄🐧🐱</span>), and
+            pick the grade level (<strong>1st Grade</strong> or <strong>3rd Grade</strong>).
+          </li>
+          <li>
+            <strong>Rename or change avatar:</strong> Open
+            <strong>Parent Controls → Tasks &amp; Difficulty → Manage children</strong>, tap
+            <strong>Rename</strong>, edit the name or avatar, and tap <strong>Save</strong>.
+          </li>
+          <li>
+            <strong>Delete a child:</strong> Under <strong>Manage children</strong>, tap the trash
+            icon and confirm with <strong>Confirm delete?</strong>. This permanently deletes that
+            child's saved practice history. At least one child profile must remain.
+          </li>
+        </ul>
+        <div class="callout callout-amber">
+          <strong>Why is grade level inside Parent Controls?</strong>
+          Each child's grade level is intentionally set only by parents so children cannot
+          accidentally switch grades during practice.
+        </div>
+      </section>
+
+      <!-- 4. Parent Controls — Tasks & Difficulty -->
+      <section class="card" id="parent-settings">
+        <h2><span class="step-badge">4</span> Parent Controls — Tasks &amp; Difficulty</h2>
+        <figure class="shot shot-float">
+          <img
+            src="images/en/parent-settings.png"
+            alt="Parent Controls Tasks &amp; Difficulty tab showing child selector, grade level, difficulty cards, remainder option, and 1x1 times tables chips"
+            loading="lazy"
+          />
+          <figcaption>
+            Per-child settings with grade level, difficulty, remainder option, and 1×1 rows.
+          </figcaption>
+        </figure>
+        <p>
+          Tap <strong>Parent Controls</strong> in the top bar (sign-in required) and stay on the
+          <strong>Tasks &amp; Difficulty</strong> tab. Settings are saved separately for each
+          child.
+        </p>
+        <ol>
+          <li>Choose the child to edit at the top of the panel.</li>
+          <li>
+            Under <strong>Grade Level &amp; Curriculum (Lehrplan 21)</strong>, choose
+            <strong>1st Grade</strong> (Zyklus 1) or <strong>3rd Grade</strong> (Zyklus 2).
+          </li>
+        </ol>
+
+        <h3>1st Grade (<em>1. Klasse</em>)</h3>
+        <ul>
+          <li>
+            <strong>Difficulty levels:</strong>
+            <ul>
+              <li>
+                <strong>Level 1 (Easy):</strong> Numbers up to 10, no bridging 10, 20-frame visual
+                helper always shown.
+              </li>
+              <li>
+                <strong>Level 2 (Medium):</strong> Numbers up to 20, optional
+                <strong>Allow bridging 10 (Level 2)</strong> checkbox (e.g., <code>8 + 5</code> or
+                <code>13 − 6</code>), visual helper on tap.
+              </li>
+              <li>
+                <strong>Level 3 (Pro):</strong> Numbers up to 20 with bridging 10, missing addend
+                equations, and mental math.
+              </li>
+            </ul>
+          </li>
+          <li>
+            <strong>6 Core Topics</strong> (at least one must stay enabled):
+            <ol>
+              <li>
+                <strong>Counting &amp; Quantities</strong> — Recognize and count dots in the
+                20-frame (up to 20).
+              </li>
+              <li>
+                <strong>Number Bonds (10 &amp; 20)</strong> — Make 10 and 20 (e.g.,
+                <code>7 + __ = 10</code>).
+              </li>
+              <li>
+                <strong>Plus &amp; Minus up to 20</strong> — Addition and subtraction with or
+                without bridging 10.
+              </li>
+              <li>
+                <strong>Doubling &amp; Halving</strong> — Double numbers and halve even numbers up
+                to 20.
+              </li>
+              <li>
+                <strong>Comparing Numbers (<code>&lt;</code>, <code>&gt;</code>, <code>=</code>)</strong>
+                — Compare numbers and simple expressions.
+              </li>
+              <li>
+                <strong>Swiss Money (<code>CHF</code> / <code>Rp.</code>)</strong> — Count Swiss
+                coins (<code>1, 2, 5 Fr.</code> and <code>10, 20, 50 Rp.</code>).
+              </li>
+            </ol>
+          </li>
+        </ul>
+
+        <h3>3rd Grade (<em>3. Klasse</em>)</h3>
+        <ul>
+          <li>
+            <strong>Difficulty levels:</strong>
+            <ul>
+              <li>
+                <strong>Level 1 (Starter):</strong> Clean hundreds and tens up to 1,000, core times
+                tables, exact division, and visual helpers shown.
+              </li>
+              <li>
+                <strong>Level 2 (Confident):</strong> Full 1,000 range with regrouping, all
+                selected times tables, making change, and elapsed time. When Division is enabled,
+                an optional <strong>Allow remainders in division (Level 2)</strong> checkbox
+                appears.
+              </li>
+              <li>
+                <strong>Level 3 (Challenge):</strong> Tens multiples, division with remainders
+                always active, missing operands, unit conversions and comparisons, and multi-step
+                problems.
+              </li>
+            </ul>
+          </li>
+          <li>
+            <strong>Active Times Tables (<code>1×1</code> &amp; Division):</strong> Appears when
+            Times Tables or Division is enabled. Toggle individual rows
+            (<code>2s</code>–<code>10s</code>; at least one must remain active) or use the quick
+            presets: <strong>All (2–10)</strong>, <strong>Core (2, 5, 10)</strong>,
+            <strong>Tricky (6–9)</strong>.
+          </li>
+          <li>
+            <strong>6 Core Topics</strong> (enabled by default):
+            <ol>
+              <li>
+                <strong>Numbers &amp; Place Value (up to 1,000)</strong> — Hundreds, tens, ones,
+                number line, neighbor numbers, and complements to 1,000.
+              </li>
+              <li>
+                <strong>Plus &amp; Minus up to 1,000</strong> — Mental addition and subtraction
+                across hundreds, missing operands, doubling and halving.
+              </li>
+              <li>
+                <strong>Times Tables (<code>1×1</code>) &amp; Tens Multiples</strong> — Selectable
+                rows (2–10), missing factors, and tens multiples on Level 3.
+              </li>
+              <li>
+                <strong>Division &amp; Remainders (<code>:</code>)</strong> — Division matching
+                your selected times tables, exact and with remainders.
+              </li>
+              <li>
+                <strong>Swiss Money: Banknotes, Coins &amp; Change</strong> — Banknotes
+                (<code>10–200 Fr.</code>) and coins, Francs/Rappen conversions, and making change.
+              </li>
+              <li>
+                <strong>Measurements, Units &amp; Elapsed Time</strong> — Length
+                (<code>mm</code>/<code>cm</code>/<code>m</code>/<code>km</code>), weight
+                (<code>g</code>/<code>kg</code>), volume (<code>dl</code>/<code>l</code>), analog
+                clocks, and elapsed time.
+              </li>
+            </ol>
+          </li>
+          <li>
+            <strong>3 Additional Lehrplan 21 Topics</strong> (optional, disabled by default):
+            <ol start="7">
+              <li>
+                <strong>Shapes, 3D Solids &amp; Symmetry (<code>MA.2</code>)</strong> — 3D solids
+                (vertices/edges/faces), lines of symmetry, opposite dice faces, and cube buildings.
+              </li>
+              <li>
+                <strong>Number Pyramids &amp; Sequences (<code>MA.1.B</code>)</strong> — Missing
+                bricks in Swiss number pyramids and number sequences.
+              </li>
+              <li>
+                <strong>Word Problems &amp; Bar Charts (<code>MA.3</code>)</strong> — Everyday math
+                word problems and bar-chart comparisons.
+              </li>
+            </ol>
+          </li>
+        </ul>
+        <p>At least one topic must remain enabled for each child.</p>
+      </section>
+
+      <!-- 5. Parent Controls — Progress Analytics -->
+      <section class="card" id="parent-progress">
+        <h2><span class="step-badge">5</span> Parent Controls — Progress Analytics</h2>
+        <figure class="shot shot-float">
+          <img
+            src="images/en/parent-progress.png"
+            alt="Parent Controls Progress Analytics tab showing KPI cards, practice tip banner, topic accuracy bars, and 10-day chart"
+            loading="lazy"
+          />
+          <figcaption>
+            KPI cards, practice tip banner, topic accuracy bars, and 10-day chart.
+          </figcaption>
+        </figure>
+        <p>
+          Open <strong>Parent Controls</strong> and switch to the
+          <strong>Progress Analytics</strong> tab.
+        </p>
+        <ul>
+          <li>
+            <strong>Filter:</strong> View <strong>All children</strong> or select a single child
+            from the dropdown.
+          </li>
+          <li>
+            <strong>Summary cards:</strong>
+            <ul>
+              <li><strong>Solved:</strong> Total completed exercises.</li>
+              <li>
+                <strong>1st Try:</strong> Percentage solved correctly on the first attempt.
+              </li>
+              <li><strong>Avg Time:</strong> Average seconds spent per problem.</li>
+              <li>
+                <strong>Stars / Best:</strong> Total earned stars and highest first-try streak.
+              </li>
+            </ul>
+          </li>
+          <li>
+            <strong>Practice tip:</strong> Automatically highlights any topic with
+            <strong>at least 3 attempts</strong> and <strong>below 75%</strong> first-try accuracy.
+          </li>
+          <li>
+            <strong>By topic:</strong> Horizontal accuracy bars for active and practiced topics.
+          </li>
+          <li>
+            <strong>Last 10 days:</strong> Daily first-try accuracy bar chart for the past 10 days.
+          </li>
+          <li>
+            <strong>Recent attempts:</strong> Shows the 20 most recent solved problems with child
+            name, grade, question, answer, difficulty level, duration, whether a hint was used, and
+            <strong>1st try</strong> vs. <strong>After hint</strong>.
+          </li>
+          <li>
+            <strong>Export progress:</strong>
+            <ul>
+              <li>
+                <strong>Download CSV:</strong> Downloads <code>mathe-fuchs-fortschritt.csv</code>
+                with timestamp, child, grade, category, difficulty, question, answer, first-try
+                flag, attempts, duration, and hint usage.
+              </li>
+              <li>
+                <strong>Copy for spreadsheet:</strong> Copies the same table in tab-separated format
+                (TSV) so you can paste it directly into Excel or Google Sheets.
+              </li>
+            </ul>
+          </li>
+          <li>
+            <strong>Clear history:</strong> Tap <strong>Clear history</strong> and confirm with
+            <strong>Confirm clear?</strong> to delete saved attempts and reset stars and streaks
+            for the selected child (or all children when <strong>All children</strong> is
+            selected).
+          </li>
+        </ul>
+      </section>
+
+      <!-- 6. Account, Sync & Troubleshooting -->
+      <section class="card" id="account">
+        <h2><span class="step-badge">6</span> Account, Sync &amp; Troubleshooting</h2>
+        <ul>
+          <li>
+            <strong>First save in Preview mode:</strong> If you solve a problem before signing in,
+            the app prompts <strong>Sign in with Google</strong> and automatically saves that
+            solved problem once sign-in completes.
+          </li>
+          <li>
+            <strong>Sync status indicator:</strong> The top bar shows the current sync state:
+            <strong>Preview</strong>, <strong>Saving …</strong>, <strong>Saved</strong>,
+            <strong>Reconnecting …</strong> (during a temporary connection drop), or
+            <strong>Session expired</strong> (with <strong>Sign in again</strong>; any unsaved
+            results retry automatically after signing back in).
+          </li>
+          <li>
+            <strong>Unsaved results banner:</strong> If a temporary network issue prevents saving a
+            solved exercise, a yellow banner appears with a <strong>Retry save</strong> button so
+            no earned star is lost.
+          </li>
+          <li>
+            <strong>Sign-in popup blocked or in-app browser:</strong> If you opened Math Fox inside
+            a messaging app's built-in browser or popups are blocked, tap
+            <strong>Open in Browser to Sign In</strong> to open the app in Safari, Chrome, or
+            another full browser.
+          </li>
+          <li>
+            <strong>Privacy:</strong> Your family preferences, child profiles, and practice logs
+            are private to your signed-in Google account. The app contains no ads.
+          </li>
+        </ul>
+      </section>
+
+      <footer class="footer">
+        <a href="/">Back to Math Fox</a> ·
+        <a href="de.html" hreflang="de-CH" lang="de-CH">Benutzerhandbuch (Deutsch)</a> ·
+        <a href="https://github.com/krycz/mathe-fuchs" target="_blank" rel="noopener noreferrer"
+          >GitHub</a
+        >
+      </footer>
+    </main>
+
+    <dialog class="lightbox" id="lightbox" aria-label="Screenshot viewer">
+      <div class="lightbox-inner">
+        <button class="lightbox-close" type="button" aria-label="Close">×</button>
+        <img src="" alt="" />
+        <p class="lightbox-caption"></p>
+      </div>
+    </dialog>
+
+    <script>
+      const dialog = document.getElementById('lightbox');
+      const fullImg = dialog.querySelector('img');
+      const caption = dialog.querySelector('.lightbox-caption');
+      const closeBtn = dialog.querySelector('.lightbox-close');
+
+      for (const img of document.querySelectorAll('.shot img')) {
+        img.addEventListener('click', () => {
+          fullImg.src = img.currentSrc || img.src;
+          fullImg.alt = img.alt;
+          caption.textContent = img.alt;
+          dialog.showModal();
+        });
+      }
+
+      closeBtn.addEventListener('click', () => dialog.close());
+      dialog.addEventListener('click', (e) => {
+        if (e.target === dialog) dialog.close();
+      });
+    </script>
+  </body>
+</html>

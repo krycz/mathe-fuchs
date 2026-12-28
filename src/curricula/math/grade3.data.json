@@ -1,7 +1,6 @@
 {
   "subjectLabel": { "de": "Mathematik", "en": "Mathematics" },
   "gradeLabel": { "de": "3. Klasse", "en": "3rd Grade" },
-  "subtitle": { "de": "3. Klasse • Lehrplan 21", "en": "3rd Grade • Swiss Lehrplan 21" },
   "hintButtonLabel": { "de": "Tipp & Rechenhilfe", "en": "Hint & Visual Aid" },
   "retryHintMessage": {
     "de": "Fast! Schau dir die Rechenhilfe an und versuche es noch einmal.",

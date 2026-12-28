@@ -23,7 +23,7 @@
   }
 
   .key-3d {
-    @apply flex items-center justify-center rounded-2xl border-2 border-b-4 font-black transition active:translate-y-0.5 active:border-b-2 disabled:opacity-50;
+    @apply flex items-center justify-center rounded-xl border-2 border-b-4 font-black transition active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:rounded-2xl;
   }
 
   .grade-badge {
@@ -36,10 +36,10 @@
 }
 
 .safe-bottom {
-  padding-bottom: max(0.75rem, env(safe-area-inset-bottom, 0px));
+  padding-bottom: max(0.5rem, env(safe-area-inset-bottom, 0px));
 }
 
-/* Crisp 5+5 Zwanzigerfeld grid where every single dot has identical dimensions */
+/* Crisp 5+5 Zwanzigerfeld where every single dot has identical dimensions */
 .twenty-frame-grid {
   display: grid;
   grid-template-columns: repeat(5, minmax(0, 1fr)) 10px repeat(5, minmax(0, 1fr));
@@ -61,15 +61,15 @@
 /* Swiss Hunderterfeld (10x10 with 5+5 quadrant splits) */
 .hundred-field-grid {
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr)) 7px repeat(5, minmax(0, 1fr));
-  gap: 3px;
+  grid-template-columns: repeat(5, minmax(0, 1fr)) 4px repeat(5, minmax(0, 1fr));
+  gap: 1.5px;
   align-items: center;
 }
 
 @media (min-width: 640px) {
   .hundred-field-grid {
-    grid-template-columns: repeat(5, minmax(0, 1fr)) 10px repeat(5, minmax(0, 1fr));
-    gap: 4px;
+    grid-template-columns: repeat(5, minmax(0, 1fr)) 6px repeat(5, minmax(0, 1fr));
+    gap: 2.5px;
   }
 }
 

@@ -854,7 +854,6 @@ export const mathGrade3Module: CurriculumModule<G3ModuleConfig, G3CategoryKey> =
   zyklus: 2,
   subjectLabel: data.subjectLabel,
   gradeLabel: data.gradeLabel,
-  subtitle: data.subtitle,
   hintButtonLabel: data.hintButtonLabel,
   retryHintMessage: data.retryHintMessage,
   topics: G3_TOPICS,

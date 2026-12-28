@@ -49,7 +49,6 @@ export interface CurriculumModule<
   zyklus: 1 | 2 | 3;
   subjectLabel: LocalizedString;
   gradeLabel: LocalizedString;
-  subtitle: LocalizedString;
   hintButtonLabel: LocalizedString;
   retryHintMessage: LocalizedString;
   topics: readonly TopicDefinition<TTopic>[];

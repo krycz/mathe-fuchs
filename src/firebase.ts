@@ -6,11 +6,15 @@ import {
   signOut as firebaseSignOut,
   type User,
 } from 'firebase/auth';
-import { getFirestore } from 'firebase/firestore';
+import { initializeFirestore } from 'firebase/firestore';
 import firebaseConfig from '../firebase-applet-config.json';
 
 const app = initializeApp(firebaseConfig);
-export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
+export const db = initializeFirestore(
+  app,
+  { experimentalAutoDetectLongPolling: true },
+  firebaseConfig.firestoreDatabaseId
+);
 export const auth = getAuth(app);
 
 export enum OperationType {
@@ -29,13 +33,65 @@ const POPUP_FALLBACK_CODES = new Set([
   'auth/unauthorized-domain',
 ]);
 
-export function handleFirestoreError(
+export interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId: string | null;
+    email: string | null;
+    emailVerified: boolean | null;
+    isAnonymous: boolean | null;
+    tenantId: string | null;
+    providerInfo: { providerId: string; email: string | null }[];
+  };
+}
+
+const INVALID_AUTH_SESSION_CODES = new Set([
+  'auth/user-token-expired',
+  'auth/invalid-user-token',
+  'auth/user-disabled',
+  'auth/user-not-found',
+  'auth/token-expired',
+  'auth/invalid-credential',
+]);
+
+export function getFirebaseErrorCode(error: unknown): string {
+  return typeof error === 'object' && error !== null && 'code' in error
+    ? String((error as { code: unknown }).code)
+    : '';
+}
+
+export function isFirestoreAuthError(error: unknown): boolean {
+  const code = getFirebaseErrorCode(error);
+  return code === 'unauthenticated' || code === 'permission-denied';
+}
+
+export function isInvalidAuthSessionError(error: unknown): boolean {
+  if (INVALID_AUTH_SESSION_CODES.has(getFirebaseErrorCode(error))) return true;
+  const message = error instanceof Error ? error.message : String(error);
+  return message.includes('INVALID_REFRESH_TOKEN') || message.includes('TOKEN_EXPIRED');
+}
+
+export async function verifyAuthSession(
+  forceRefresh = false
+): Promise<'valid' | 'expired' | 'offline'> {
+  if (!auth.currentUser) return 'expired';
+  try {
+    await auth.currentUser.getIdToken(forceRefresh);
+    return 'valid';
+  } catch (err: unknown) {
+    return isInvalidAuthSessionError(err) ? 'expired' : 'offline';
+  }
+}
+
+export function logFirestoreError(
   error: unknown,
   operationType: OperationType,
   path: string | null
-): never {
+): FirestoreErrorInfo {
   const u = auth.currentUser;
-  const errInfo = {
+  const errInfo: FirestoreErrorInfo = {
     error: error instanceof Error ? error.message : String(error),
     operationType,
     path,
@@ -50,7 +106,15 @@ export function handleFirestoreError(
     },
   };
   console.error('Firestore Error: ', JSON.stringify(errInfo));
-  throw new Error(JSON.stringify(errInfo));
+  return errInfo;
+}
+
+export function handleFirestoreError(
+  error: unknown,
+  operationType: OperationType,
+  path: string | null
+): never {
+  throw new Error(JSON.stringify(logFirestoreError(error, operationType, path)));
 }
 
 export function getStandaloneUrl(): string {
@@ -84,10 +148,7 @@ export async function signInWithGoogle(): Promise<{
     const cred = await signInWithPopup(auth, provider);
     return { user: cred.user, needsExternalBrowser: false, errorMessage: null };
   } catch (err: unknown) {
-    const code =
-      typeof err === 'object' && err !== null && 'code' in err
-        ? String((err as { code: unknown }).code)
-        : '';
+    const code = getFirebaseErrorCode(err);
     const message = err instanceof Error ? err.message : String(err);
 
     return {

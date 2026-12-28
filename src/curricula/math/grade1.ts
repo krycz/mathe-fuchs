@@ -200,7 +200,6 @@ export const mathGrade1Module: CurriculumModule<G1ModuleConfig, G1CategoryKey> =
   zyklus: 1,
   subjectLabel: data.subjectLabel,
   gradeLabel: data.gradeLabel,
-  subtitle: data.subtitle,
   hintButtonLabel: data.hintButtonLabel,
   retryHintMessage: data.retryHintMessage,
   topics: G1_TOPICS,

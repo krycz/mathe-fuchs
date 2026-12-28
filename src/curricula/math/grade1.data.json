@@ -1,7 +1,6 @@
 {
   "subjectLabel": { "de": "Mathematik", "en": "Mathematics" },
   "gradeLabel": { "de": "1. Klasse", "en": "1st Grade" },
-  "subtitle": { "de": "1. Klasse • Lehrplan 21", "en": "1st Grade • Swiss Lehrplan 21" },
   "hintButtonLabel": { "de": "Tipp & Zwanzigerfeld", "en": "Hint & 20-Frame" },
   "retryHintMessage": {
     "de": "Fast! Schau dir die Hilfe an und versuche es noch einmal.",
