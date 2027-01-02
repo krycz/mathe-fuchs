@@ -291,7 +291,7 @@ async function run() {
 
       // 5: parent-progress.png
       await openFixture(page, baseUrl, 'parent-progress', lang);
-      await page.getByRole('button', { name: copy.progressTab }).click();
+      await page.getByRole('tab', { name: copy.progressTab }).click();
       const filterSelect = page.getByLabel(copy.filterAria);
       await assertBox(filterSelect, 'progress filter select');
       await filterSelect.selectOption('child-noah');

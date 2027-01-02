@@ -12,16 +12,14 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type DocumentReference,
 } from 'firebase/firestore';
 import { ExternalLink, LogIn, RotateCw } from 'lucide-react';
 import { Header, type SyncStatus } from './components/Header';
-import { ParentPanel, type ChildCurriculumPatch } from './components/ParentPanel';
+import { ParentPanel } from './components/ParentPanel';
 import { PracticeView, type InputSlot } from './components/PracticeView';
-import {
-  checkProblemAnswer,
-  generateProblemForChild,
-  getChildModule,
-} from './curricula/registry';
+import { checkProblemAnswer, generateProblemForChild, getChildModule } from './curricula/registry';
+import type { ChildCurriculumPatch } from './curricula/types';
 import {
   auth,
   db,
@@ -37,36 +35,33 @@ import {
 } from './firebase';
 import { TRANSLATIONS } from './i18n';
 import {
-  ALL_TIMES_TABLES,
-  ALL_TOPIC_KEYS,
   DEFAULT_CHILD_SETTINGS,
   DEFAULT_G1_CONFIG,
   DEFAULT_G3_CONFIG,
-  G1_CATEGORY_KEYS,
-  G3_CATEGORY_KEYS,
+  parseAttemptDoc,
+  parseChildDoc,
   type AttemptLog,
   type ChildProfile,
-  type Difficulty,
   type FeedbackState,
-  type G1CategoryKey,
-  type G3CategoryKey,
   type GradeId,
   type Language,
-  type ModuleSettingsMap,
   type Problem,
   type SubjectId,
-  type TimesTableNumber,
-  type TopicKey,
 } from './types';
 
-function makeGuestChild(name: string): ChildProfile {
+function makeDefaultChildFields(
+  ownerId: string,
+  name: string,
+  avatar = '🦊',
+  grade: GradeId = 1,
+  subject: SubjectId = 'math'
+) {
   return {
-    id: 'preview-child',
-    ownerId: '',
+    ownerId,
     name,
-    avatar: '🦊',
-    subject: 'math',
-    grade: 1,
+    avatar,
+    subject,
+    grade,
     stars: 0,
     streak: 0,
     bestStreak: 0,
@@ -76,66 +71,32 @@ function makeGuestChild(name: string): ChildProfile {
       categories: { ...DEFAULT_CHILD_SETTINGS.categories },
     },
     moduleSettings: {
-      'math-g1': {
-        ...DEFAULT_G1_CONFIG,
-        enabledTopics: [...DEFAULT_G1_CONFIG.enabledTopics],
-      },
+      'math-g1': { ...DEFAULT_G1_CONFIG, enabledTopics: [...DEFAULT_G1_CONFIG.enabledTopics] },
       'math-g3': {
         ...DEFAULT_G3_CONFIG,
         enabledTopics: [...DEFAULT_G3_CONFIG.enabledTopics],
         timesTables: [...DEFAULT_G3_CONFIG.timesTables],
       },
     },
-    createdAt: null,
-    updatedAt: null,
   };
 }
 
-function parseDifficulty(val: unknown): Difficulty {
-  return val === 2 || val === 3 ? val : 1;
-}
+const makeGuestChild = (name: string): ChildProfile => ({
+  id: 'preview-child',
+  ...makeDefaultChildFields('', name),
+  createdAt: null,
+  updatedAt: null,
+});
 
-function parseModuleSettings(raw: unknown): ModuleSettingsMap {
-  const result: ModuleSettingsMap = {};
-  if (!raw || typeof raw !== 'object') return result;
-  const obj = raw as Record<string, unknown>;
+const toMillis = (ts: Timestamp | null | undefined, fallback: number): number =>
+  ts && typeof ts.toMillis === 'function' ? ts.toMillis() : fallback;
 
-  if (obj['math-g1'] && typeof obj['math-g1'] === 'object') {
-    const g1 = obj['math-g1'] as Record<string, unknown>;
-    const rawTopics = Array.isArray(g1.enabledTopics) ? g1.enabledTopics : [];
-    const enabledTopics = rawTopics.filter((t): t is G1CategoryKey =>
-      (G1_CATEGORY_KEYS as readonly string[]).includes(String(t))
-    );
-    if (enabledTopics.length > 0) {
-      result['math-g1'] = {
-        difficulty: parseDifficulty(g1.difficulty),
-        allowBridging: Boolean(g1.allowBridging),
-        enabledTopics,
-      };
-    }
+async function deleteDocsInBatches(refs: DocumentReference[]): Promise<void> {
+  for (let i = 0; i < refs.length; i += 400) {
+    const batch = writeBatch(db);
+    for (const ref of refs.slice(i, i + 400)) batch.delete(ref);
+    await batch.commit();
   }
-
-  if (obj['math-g3'] && typeof obj['math-g3'] === 'object') {
-    const g3 = obj['math-g3'] as Record<string, unknown>;
-    const rawTopics = Array.isArray(g3.enabledTopics) ? g3.enabledTopics : [];
-    const enabledTopics = rawTopics.filter((t): t is G3CategoryKey =>
-      (G3_CATEGORY_KEYS as readonly string[]).includes(String(t))
-    );
-    const rawTables = Array.isArray(g3.timesTables) ? g3.timesTables : [];
-    const timesTables = rawTables.filter((n): n is TimesTableNumber =>
-      (ALL_TIMES_TABLES as readonly number[]).includes(Number(n))
-    );
-    if (enabledTopics.length > 0) {
-      result['math-g3'] = {
-        difficulty: parseDifficulty(g3.difficulty),
-        allowRemainders: Boolean(g3.allowRemainders),
-        enabledTopics,
-        timesTables: timesTables.length > 0 ? timesTables : [...ALL_TIMES_TABLES],
-      };
-    }
-  }
-
-  return result;
 }
 
 interface PendingAttemptPayload {
@@ -161,7 +122,71 @@ interface CommittedAttemptResult {
   attempt: AttemptLog;
 }
 
-type StreamKey = 'family' | 'children' | 'attempts';
+const STREAM_KEYS = ['family', 'children', 'attempts'] as const;
+type StreamKey = (typeof STREAM_KEYS)[number];
+type StreamEntry = { unsub: (() => void) | null; timer: number | null; retries: number; degraded: boolean };
+
+function AuthBanner({
+  tone,
+  role,
+  message,
+  buttonLabel,
+  externalLabel,
+  showExternalLink,
+  onAction,
+}: {
+  tone: 'sky' | 'rose';
+  role?: 'alert';
+  message: string;
+  buttonLabel: string;
+  externalLabel: string;
+  showExternalLink: boolean;
+  onAction: () => void;
+}) {
+  const s =
+    tone === 'rose'
+      ? {
+          box: 'border-2 border-rose-300 bg-rose-50 text-rose-950',
+          btn: 'bg-rose-600 text-white hover:bg-rose-700',
+          link: 'border-rose-300 bg-white text-rose-900 hover:bg-rose-100',
+        }
+      : {
+          box: 'border border-sky-200 bg-sky-50/95 text-sky-950',
+          btn: 'bg-sky-600 text-white hover:bg-sky-700',
+          link: 'border-sky-300 bg-white text-sky-900 hover:bg-sky-100',
+        };
+  return (
+    <div className="mx-auto mt-1.5 w-full max-w-3xl px-2.5 sm:mt-2 sm:px-4">
+      <div
+        role={role}
+        className={`flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 rounded-xl px-2.5 py-1.5 text-[11px] leading-tight shadow-xs sm:flex-nowrap sm:px-3 sm:text-xs ${s.box}`}
+      >
+        <span className="min-w-[160px] flex-1 font-semibold">{message}</span>
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={onAction}
+            className={`inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg px-2.5 py-1 text-[11px] font-extrabold transition active:scale-95 sm:rounded-xl sm:text-xs ${s.btn}`}
+          >
+            <LogIn className="h-3.5 w-3.5" />
+            <span>{buttonLabel}</span>
+          </button>
+          {showExternalLink && (
+            <a
+              href={getStandaloneUrl()}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-extrabold sm:rounded-xl sm:text-xs ${s.link}`}
+            >
+              <ExternalLink className="h-3.5 w-3.5" />
+              <span>{externalLabel}</span>
+            </a>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
 
 export function App() {
   const [user, setUser] = useState<User | null>(null);
@@ -180,18 +205,12 @@ export function App() {
   const [failedSaves, setFailedSaves] = useState<Record<string, FailedSaveItem>>({});
 
   const t = TRANSLATIONS[lang];
-
-  // Guest preview profile (strictly read-only in UI until user signs in on save)
   const guestChild = useMemo(() => makeGuestChild(t.defaultChildName), [t.defaultChildName]);
   const activeChildren = user && childrenList.length > 0 ? childrenList : [guestChild];
-  const selectedChild =
-    activeChildren.find((c) => c.id === selectedChildId) ?? activeChildren[0];
+  const selectedChild = activeChildren.find((c) => c.id === selectedChildId) ?? activeChildren[0];
   const activeModule = getChildModule(selectedChild);
 
-  // Current exercise state
-  const [problem, setProblem] = useState<Problem>(() =>
-    generateProblemForChild(makeGuestChild('Kind 1'))
-  );
+  const [problem, setProblem] = useState<Problem>(() => generateProblemForChild(makeGuestChild('Kind 1')));
   const [userInput, setUserInput] = useState('');
   const [secondaryInput, setSecondaryInput] = useState('');
   const [activeSlot, setActiveSlot] = useState<InputSlot>('primary');
@@ -199,11 +218,13 @@ export function App() {
   const [hintUsed, setHintUsed] = useState(false);
   const [attemptsCount, setAttemptsCount] = useState(0);
   const [feedback, setFeedback] = useState<FeedbackState | null>(null);
+
   const startTimeRef = useRef<number>(Date.now());
   const seededUidRef = useRef<string | null>(null);
   const lastUidRef = useRef<string | null>(null);
   const saveQueueRef = useRef<Record<string, Promise<void>>>({});
   const activeSavesCountRef = useRef<number>(0);
+  const pendingSaveRef = useRef<PendingAttemptPayload[]>([]);
   const langRef = useRef<Language>(lang);
   langRef.current = lang;
   const sessionExpiredRef = useRef<boolean>(sessionExpired);
@@ -213,9 +234,7 @@ export function App() {
   listenerDegradedRef.current = listenerDegraded;
   const reconnectListenersRef = useRef<((forceAll?: boolean) => void) | null>(null);
 
-  const pendingSaveRef = useRef<PendingAttemptPayload[]>([]);
-
-  const exerciseContextKey = `${selectedChild.id}:${selectedChild.subject}:${selectedChild.grade}:${JSON.stringify(selectedChild.settings)}:${JSON.stringify(selectedChild.moduleSettings)}`;
+  const exerciseContextKey = `${selectedChild.id}:${activeModule.id}:${JSON.stringify(activeModule.resolveConfig(selectedChild))}`;
   const lastExerciseContextRef = useRef<string>(exerciseContextKey);
 
   useEffect(() => {
@@ -235,7 +254,6 @@ export function App() {
     startTimeRef.current = Date.now();
   }, []);
 
-  // Keep the active problem synced with the resolved child ID, grade & module settings
   useEffect(() => {
     if (lastExerciseContextRef.current !== exerciseContextKey) {
       lastExerciseContextRef.current = exerciseContextKey;
@@ -249,350 +267,182 @@ export function App() {
     let hiddenAt: number | null = null;
     let listenerErrorActive = false;
 
-    const unsubs: Record<StreamKey, (() => void) | null> = {
-      family: null,
-      children: null,
-      attempts: null,
-    };
-    const retryTimers: Record<StreamKey, number | null> = {
-      family: null,
-      children: null,
-      attempts: null,
-    };
-    const retryCounts: Record<StreamKey, number> = {
-      family: 0,
-      children: 0,
-      attempts: 0,
-    };
-    const degraded: Record<StreamKey, boolean> = {
-      family: false,
-      children: false,
-      attempts: false,
+    const makeEntry = (): StreamEntry => ({ unsub: null, timer: null, retries: 0, degraded: false });
+    const streams: Record<StreamKey, StreamEntry> = {
+      family: makeEntry(),
+      children: makeEntry(),
+      attempts: makeEntry(),
     };
 
-    const syncDegradedState = () => {
-      if (!disposed) {
-        setListenerDegraded(degraded.family || degraded.children || degraded.attempts);
-      }
+    const anyDegraded = () => STREAM_KEYS.some((k) => streams[k].degraded);
+    const syncDegraded = () => {
+      if (!disposed) setListenerDegraded(anyDegraded());
     };
 
     const clearStream = (key: StreamKey) => {
-      unsubs[key]?.();
-      unsubs[key] = null;
-      if (retryTimers[key] !== null) {
-        window.clearTimeout(retryTimers[key]);
-        retryTimers[key] = null;
+      const s = streams[key];
+      s.unsub?.();
+      s.unsub = null;
+      if (s.timer !== null) {
+        window.clearTimeout(s.timer);
+        s.timer = null;
       }
     };
 
     const cleanupListeners = () => {
-      clearStream('family');
-      clearStream('children');
-      clearStream('attempts');
-      retryCounts.family = 0;
-      retryCounts.children = 0;
-      retryCounts.attempts = 0;
-      degraded.family = false;
-      degraded.children = false;
-      degraded.attempts = false;
+      for (const k of STREAM_KEYS) {
+        clearStream(k);
+        streams[k].retries = 0;
+        streams[k].degraded = false;
+      }
       listenerErrorActive = false;
-      syncDegradedState();
+      syncDegraded();
     };
 
     const markStreamHealthy = (key: StreamKey) => {
-      degraded[key] = false;
-      retryCounts[key] = 0;
-      if (retryTimers[key] !== null) {
-        window.clearTimeout(retryTimers[key]);
-        retryTimers[key] = null;
+      const s = streams[key];
+      s.degraded = false;
+      s.retries = 0;
+      if (s.timer !== null) {
+        window.clearTimeout(s.timer);
+        s.timer = null;
       }
-      syncDegradedState();
-      if (
-        !degraded.family &&
-        !degraded.children &&
-        !degraded.attempts &&
-        listenerErrorActive
-      ) {
+      syncDegraded();
+      if (!anyDegraded() && listenerErrorActive) {
         listenerErrorActive = false;
         if (!disposed) setErrorBanner(null);
       }
     };
 
-    const attachStreamByKey = (uid: string, key: StreamKey) => {
-      if (disposed || lastUidRef.current !== uid) return;
-      if (key === 'family') attachFamily(uid);
-      else if (key === 'children') attachChildren(uid);
-      else attachAttempts(uid);
-    };
-
-    const scheduleReconnectTimer = (uid: string, key: StreamKey, message: string) => {
-      if (disposed || lastUidRef.current !== uid) return;
-      const attempt = retryCounts[key];
-      const delayMs = Math.min(30_000, 1000 * 2 ** attempt);
-      retryCounts[key] = attempt + 1;
-      if (retryCounts[key] === 2) {
-        listenerErrorActive = true;
-        setErrorBanner(message);
-      }
-      if (retryTimers[key] !== null) {
-        window.clearTimeout(retryTimers[key]);
-      }
-      retryTimers[key] = window.setTimeout(() => {
-        retryTimers[key] = null;
-        attachStreamByKey(uid, key);
-      }, delayMs);
-    };
-
-    const scheduleStreamReconnect = (
-      uid: string,
-      key: StreamKey,
-      err: Error,
-      opType: OperationType,
-      path: string
-    ) => {
-      logFirestoreError(err, opType, path);
+    const scheduleReconnect = (uid: string, key: StreamKey, err: Error, op: OperationType, path: string) => {
+      logFirestoreError(err, op, path);
       clearStream(key);
-      degraded[key] = true;
-      syncDegradedState();
+      streams[key].degraded = true;
+      syncDegraded();
+
+      const startTimer = () => {
+        if (disposed || lastUidRef.current !== uid) return;
+        const s = streams[key];
+        const delayMs = Math.min(30_000, 1000 * 2 ** s.retries);
+        s.retries += 1;
+        if (s.retries === 2) {
+          listenerErrorActive = true;
+          setErrorBanner(err.message);
+        }
+        if (s.timer !== null) window.clearTimeout(s.timer);
+        s.timer = window.setTimeout(() => {
+          s.timer = null;
+          attachStream(uid, key);
+        }, delayMs);
+      };
 
       if (isFirestoreAuthError(err)) {
         void verifyAuthSession(true).then((status) => {
           if (disposed || lastUidRef.current !== uid) return;
-          if (status === 'expired') {
-            setSessionExpired(true);
-            return;
-          }
-          scheduleReconnectTimer(uid, key, err.message);
+          if (status === 'expired') setSessionExpired(true);
+          else startTimer();
         });
         return;
       }
-
-      scheduleReconnectTimer(uid, key, err.message);
+      startTimer();
     };
 
-    const attachFamily = (uid: string) => {
-      clearStream('family');
-      unsubs.family = onSnapshot(
-        doc(db, 'families', uid),
-        (snap) => {
-          markStreamHealthy('family');
-          if (snap.exists()) {
-            const data = snap.data();
-            if (data.lang === 'de' || data.lang === 'en') {
-              setLang(data.lang);
-            }
-            if (typeof data.selectedChildId === 'string' && data.selectedChildId) {
-              setSelectedChildId(data.selectedChildId);
-            }
-          }
-          setFamilyLoaded(true);
-        },
-        (err) => {
-          scheduleStreamReconnect(uid, 'family', err, OperationType.GET, `families/${uid}`);
-        }
-      );
-    };
-
-    const attachChildren = (uid: string) => {
-      clearStream('children');
-      const childrenQuery = query(
-        collection(db, 'children'),
-        where('ownerId', '==', uid)
-      );
-      unsubs.children = onSnapshot(
-        childrenQuery,
-        (snap) => {
-          markStreamHealthy('children');
-          const loaded: ChildProfile[] = snap.docs
-            .map((d) => {
-              const data = d.data();
-              const grade: GradeId = data.grade === 3 ? 3 : 1;
-              const subject: SubjectId = 'math';
-              return {
-                id: d.id,
-                ownerId: String(data.ownerId ?? uid),
-                name: String(data.name ?? 'Kind 1'),
-                avatar: String(data.avatar ?? '🦊'),
-                subject,
-                grade,
-                stars: Number(data.stars ?? 0),
-                streak: Number(data.streak ?? 0),
-                bestStreak: Number(data.bestStreak ?? 0),
-                settings: {
-                  difficulty: parseDifficulty(data.settings?.difficulty),
-                  allowBridging: Boolean(data.settings?.allowBridging),
-                  categories: {
-                    counting: Boolean(data.settings?.categories?.counting ?? true),
-                    bonds: Boolean(data.settings?.categories?.bonds ?? true),
-                    addsub: Boolean(data.settings?.categories?.addsub ?? true),
-                    doublehalf: Boolean(data.settings?.categories?.doublehalf ?? true),
-                    compare: Boolean(data.settings?.categories?.compare ?? true),
-                    money: Boolean(data.settings?.categories?.money ?? true),
-                  },
-                },
-                moduleSettings: parseModuleSettings(data.moduleSettings),
-                createdAt: data.createdAt ?? null,
-                updatedAt: data.updatedAt ?? null,
-              };
-            })
-            .sort((a, b) => {
-              const ta =
-                a.createdAt && typeof a.createdAt.toMillis === 'function'
-                  ? a.createdAt.toMillis()
-                  : 0;
-              const tb =
-                b.createdAt && typeof b.createdAt.toMillis === 'function'
-                  ? b.createdAt.toMillis()
-                  : 0;
-              return ta - tb;
-            });
-
-          setChildrenList(loaded);
-
-          // Seed initial child & family doc once on first-ever sign-in (only after server confirmation)
-          if (loaded.length === 0 && !snap.metadata.fromCache && seededUidRef.current !== uid) {
-            seededUidRef.current = uid;
-            void (async () => {
-              try {
-                const defaultChildId = `default-${uid}`;
-                await runTransaction(db, async (tx) => {
-                  const famRef = doc(db, 'families', uid);
-                  const famSnap = await tx.get(famRef);
-                  const childRef = doc(db, 'children', defaultChildId);
-                  const childSnap = await tx.get(childRef);
-                  if (!childSnap.exists()) {
-                    tx.set(childRef, {
-                      ownerId: uid,
-                      name: langRef.current === 'en' ? 'Child 1' : 'Kind 1',
-                      avatar: '🦊',
-                      subject: 'math',
-                      grade: 1,
-                      stars: 0,
-                      streak: 0,
-                      bestStreak: 0,
-                      settings: {
-                        difficulty: DEFAULT_CHILD_SETTINGS.difficulty,
-                        allowBridging: DEFAULT_CHILD_SETTINGS.allowBridging,
-                        categories: { ...DEFAULT_CHILD_SETTINGS.categories },
-                      },
-                      moduleSettings: {
-                        'math-g1': {
-                          ...DEFAULT_G1_CONFIG,
-                          enabledTopics: [...DEFAULT_G1_CONFIG.enabledTopics],
-                        },
-                        'math-g3': {
-                          ...DEFAULT_G3_CONFIG,
-                          enabledTopics: [...DEFAULT_G3_CONFIG.enabledTopics],
-                          timesTables: [...DEFAULT_G3_CONFIG.timesTables],
-                        },
-                      },
-                      createdAt: serverTimestamp(),
-                      updatedAt: serverTimestamp(),
-                    });
-                  }
-                  if (!famSnap.exists()) {
-                    tx.set(famRef, {
-                      uid,
-                      lang: langRef.current,
-                      selectedChildId: defaultChildId,
-                      createdAt: serverTimestamp(),
-                      updatedAt: serverTimestamp(),
-                    });
-                  } else if (!famSnap.data().selectedChildId) {
-                    tx.update(famRef, {
-                      selectedChildId: defaultChildId,
-                      updatedAt: serverTimestamp(),
-                    });
-                  }
-                });
-                setSelectedChildId(defaultChildId);
-              } catch (err) {
-                setErrorBanner(err instanceof Error ? err.message : String(err));
+    const attachStream = (uid: string, key: StreamKey) => {
+      if (disposed || lastUidRef.current !== uid) return;
+      clearStream(key);
+      if (key === 'family') {
+        streams.family.unsub = onSnapshot(
+          doc(db, 'families', uid),
+          (snap) => {
+            markStreamHealthy('family');
+            if (snap.exists()) {
+              const data = snap.data();
+              if (data.lang === 'de' || data.lang === 'en') setLang(data.lang);
+              if (typeof data.selectedChildId === 'string' && data.selectedChildId) {
+                setSelectedChildId(data.selectedChildId);
               }
-            })();
-          }
-        },
-        (err) => {
-          scheduleStreamReconnect(uid, 'children', err, OperationType.LIST, 'children');
-        }
-      );
-    };
+            }
+            setFamilyLoaded(true);
+          },
+          (err) => scheduleReconnect(uid, 'family', err, OperationType.GET, `families/${uid}`)
+        );
+      } else if (key === 'children') {
+        streams.children.unsub = onSnapshot(
+          query(collection(db, 'children'), where('ownerId', '==', uid)),
+          (snap) => {
+            markStreamHealthy('children');
+            const loaded = snap.docs
+              .map((d) => parseChildDoc(d.id, d.data(), uid))
+              .sort((a, b) => toMillis(a.createdAt, 0) - toMillis(b.createdAt, 0));
+            setChildrenList(loaded);
 
-    const attachAttempts = (uid: string) => {
-      clearStream('attempts');
-      const attemptsQuery = query(
-        collection(db, 'attempts'),
-        where('ownerId', '==', uid)
-      );
-      unsubs.attempts = onSnapshot(
-        attemptsQuery,
-        (snap) => {
-          markStreamHealthy('attempts');
-          const loaded: AttemptLog[] = snap.docs
-            .map((d): AttemptLog => {
-              const data = d.data();
-              const rawCat = String(data.category ?? 'addsub');
-              const category: TopicKey = (ALL_TOPIC_KEYS as readonly string[]).includes(rawCat)
-                ? (rawCat as TopicKey)
-                : 'addsub';
-              const inferredGrade: GradeId =
-                data.grade === 3 ||
-                (G3_CATEGORY_KEYS as readonly string[]).includes(category)
-                  ? 3
-                  : 1;
-              return {
-                id: d.id,
-                ownerId: String(data.ownerId ?? uid),
-                childId: String(data.childId ?? ''),
-                childName: String(data.childName ?? ''),
-                subject: 'math',
-                grade: inferredGrade,
-                category,
-                difficulty: parseDifficulty(data.difficulty),
-                question: String(data.question ?? ''),
-                expectedAnswer: String(data.expectedAnswer ?? ''),
-                firstTry: Boolean(data.firstTry),
-                attemptsCount: Number(data.attemptsCount ?? 1),
-                durationSec: Number(data.durationSec ?? 0),
-                hintUsed: Boolean(data.hintUsed),
-                createdAt: data.createdAt ?? null,
-              };
-            })
-            .sort((a, b) => {
-              const ta =
-                a.createdAt && typeof a.createdAt.toMillis === 'function'
-                  ? a.createdAt.toMillis()
-                  : Date.now();
-              const tb =
-                b.createdAt && typeof b.createdAt.toMillis === 'function'
-                  ? b.createdAt.toMillis()
-                  : Date.now();
-              return tb - ta;
-            });
-          setAttempts(loaded);
-        },
-        (err) => {
-          scheduleStreamReconnect(uid, 'attempts', err, OperationType.LIST, 'attempts');
-        }
-      );
+            if (loaded.length === 0 && !snap.metadata.fromCache && seededUidRef.current !== uid) {
+              seededUidRef.current = uid;
+              void (async () => {
+                try {
+                  const defaultChildId = `default-${uid}`;
+                  await runTransaction(db, async (tx) => {
+                    const famRef = doc(db, 'families', uid);
+                    const famSnap = await tx.get(famRef);
+                    const childRef = doc(db, 'children', defaultChildId);
+                    const childSnap = await tx.get(childRef);
+                    if (!childSnap.exists()) {
+                      tx.set(childRef, {
+                        ...makeDefaultChildFields(uid, langRef.current === 'en' ? 'Child 1' : 'Kind 1'),
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp(),
+                      });
+                    }
+                    if (!famSnap.exists()) {
+                      tx.set(famRef, {
+                        uid,
+                        lang: langRef.current,
+                        selectedChildId: defaultChildId,
+                        createdAt: serverTimestamp(),
+                        updatedAt: serverTimestamp(),
+                      });
+                    } else if (!famSnap.data().selectedChildId) {
+                      tx.update(famRef, { selectedChildId: defaultChildId, updatedAt: serverTimestamp() });
+                    }
+                  });
+                  setSelectedChildId(defaultChildId);
+                } catch (err) {
+                  setErrorBanner(err instanceof Error ? err.message : String(err));
+                }
+              })();
+            }
+          },
+          (err) => scheduleReconnect(uid, 'children', err, OperationType.LIST, 'children')
+        );
+      } else {
+        streams.attempts.unsub = onSnapshot(
+          query(collection(db, 'attempts'), where('ownerId', '==', uid)),
+          (snap) => {
+            markStreamHealthy('attempts');
+            const now = Date.now();
+            setAttempts(
+              snap.docs
+                .map((d) => parseAttemptDoc(d.id, d.data(), uid))
+                .sort((a, b) => toMillis(b.createdAt, now) - toMillis(a.createdAt, now))
+            );
+          },
+          (err) => scheduleReconnect(uid, 'attempts', err, OperationType.LIST, 'attempts')
+        );
+      }
     };
 
     const reconnectStreams = (uid: string, forceAll = false) => {
       if (disposed || lastUidRef.current !== uid) return;
-      const keys: StreamKey[] = ['family', 'children', 'attempts'];
-      for (const key of keys) {
-        if (forceAll || degraded[key] || !unsubs[key]) {
-          retryCounts[key] = 0;
-          attachStreamByKey(uid, key);
+      for (const k of STREAM_KEYS) {
+        if (forceAll || streams[k].degraded || !streams[k].unsub) {
+          streams[k].retries = 0;
+          attachStream(uid, k);
         }
       }
     };
 
     reconnectListenersRef.current = (forceAll = false) => {
-      const uid = lastUidRef.current;
-      if (uid) {
-        reconnectStreams(uid, forceAll);
-      }
+      if (lastUidRef.current) reconnectStreams(lastUidRef.current, forceAll);
     };
 
     const unsubAuth = onAuthStateChanged(auth, (nextUser) => {
@@ -609,36 +459,22 @@ export function App() {
         setFailedSaves({});
         setFamilyLoaded(false);
         setSessionExpired(false);
-        if (prevUid !== null || nextUid === null) {
-          pendingSaveRef.current = [];
-        }
+        if (prevUid !== null || nextUid === null) pendingSaveRef.current = [];
         seededUidRef.current = null;
         saveQueueRef.current = {};
       }
       setUser(nextUser);
       setAuthReady(true);
-
       if (!nextUser) {
         setFamilyLoaded(false);
         setSessionExpired(false);
         return;
       }
-
-      const uid = nextUser.uid;
-      attachFamily(uid);
-      attachChildren(uid);
-      attachAttempts(uid);
+      for (const k of STREAM_KEYS) attachStream(nextUser.uid, k);
     });
 
     const unsubToken = onIdTokenChanged(auth, (tokenUser) => {
-      if (
-        tokenUser &&
-        tokenUser.uid === lastUidRef.current &&
-        (sessionExpiredRef.current ||
-          degraded.family ||
-          degraded.children ||
-          degraded.attempts)
-      ) {
+      if (tokenUser && tokenUser.uid === lastUidRef.current && (sessionExpiredRef.current || anyDegraded())) {
         setSessionExpired(false);
         reconnectStreams(tokenUser.uid, false);
       }
@@ -650,15 +486,13 @@ export function App() {
       const uid = currentUser.uid;
       const hiddenMs = hiddenAt !== null ? Date.now() - hiddenAt : 0;
       hiddenAt = null;
-      const hasDegraded = degraded.family || degraded.children || degraded.attempts;
+      const hasDegraded = anyDegraded();
       if (hasDegraded || isOnline || isPersistedPageShow || hiddenMs > 30_000) {
         void verifyAuthSession(hasDegraded).then((status) => {
           if (disposed || lastUidRef.current !== uid) return;
           if (status === 'expired') {
             setSessionExpired(true);
-            return;
-          }
-          if (status === 'valid') {
+          } else if (status === 'valid') {
             setSessionExpired(false);
             if (hasDegraded || isOnline || isPersistedPageShow) {
               reconnectStreams(uid, isPersistedPageShow);
@@ -669,20 +503,13 @@ export function App() {
     };
 
     const handleVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') {
-        hiddenAt = Date.now();
-      } else if (document.visibilityState === 'visible') {
-        handleResume(false, false);
-      }
+      if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+      else if (document.visibilityState === 'visible') handleResume(false, false);
     };
     const handlePageShow = (e: PageTransitionEvent) => {
-      if (e.persisted) {
-        handleResume(false, true);
-      }
+      if (e.persisted) handleResume(false, true);
     };
-    const handleOnline = () => {
-      handleResume(true, false);
-    };
+    const handleOnline = () => handleResume(true, false);
 
     document.addEventListener('visibilitychange', handleVisibilityChange);
     window.addEventListener('pageshow', handlePageShow);
@@ -698,42 +525,37 @@ export function App() {
       unsubToken();
       unsubAuth();
     };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const ensureSignedIn = useCallback(
-    async (options?: { forceReauth?: boolean }): Promise<User | null> => {
-      if (auth.currentUser && !options?.forceReauth && !sessionExpiredRef.current) {
-        return auth.currentUser;
-      }
-      const res = await signInWithGoogle();
-      if (res.needsExternalBrowser) {
-        setNeedsExternalBrowser(true);
-      }
-      if (res.errorMessage) {
-        setErrorBanner(res.errorMessage);
-      } else {
-        setErrorBanner(null);
-      }
-      if (res.user) {
-        setSessionExpired(false);
-        if (res.user.uid === lastUidRef.current) {
-          reconnectListenersRef.current?.(true);
-        }
-      }
-      return res.user;
-    },
-    []
-  );
+  const ensureSignedIn = useCallback(async (options?: { forceReauth?: boolean }): Promise<User | null> => {
+    if (auth.currentUser && !options?.forceReauth && !sessionExpiredRef.current) return auth.currentUser;
+    const res = await signInWithGoogle();
+    if (res.needsExternalBrowser) setNeedsExternalBrowser(true);
+    setErrorBanner(res.errorMessage);
+    if (res.user) {
+      setSessionExpired(false);
+      if (res.user.uid === lastUidRef.current) reconnectListenersRef.current?.(true);
+    }
+    return res.user;
+  }, []);
 
-  const handleSignInClick = () => {
-    void ensureSignedIn();
-  };
-
-  const handleSignOutClick = async () => {
-    setErrorBanner(null);
-    await signOutUser();
-    setMode('practice');
+  const runSignedInWrite = async <T,>(
+    op: OperationType,
+    path: string,
+    fn: (u: User) => Promise<T>,
+    guard = true
+  ): Promise<T | undefined> => {
+    const currentUser = await ensureSignedIn();
+    if (!currentUser || !guard) return undefined;
+    setIsSyncing(true);
+    try {
+      return await fn(currentUser);
+    } catch (err) {
+      setErrorBanner(err instanceof Error ? err.message : String(err));
+      handleFirestoreError(err, op, path);
+    } finally {
+      setIsSyncing(false);
+    }
   };
 
   const upsertFamilyPrefs = useCallback(
@@ -742,19 +564,13 @@ export function App() {
         const famRef = doc(db, 'families', uid);
         const famSnap = await tx.get(famRef);
         if (famSnap.exists()) {
-          tx.update(famRef, {
-            ...patch,
-            updatedAt: serverTimestamp(),
-          });
+          tx.update(famRef, { ...patch, updatedAt: serverTimestamp() });
         } else {
           tx.set(famRef, {
             uid,
             lang: patch.lang ?? langRef.current,
             selectedChildId:
-              patch.selectedChildId ??
-              (selectedChildId && selectedChildId !== 'preview-child'
-                ? selectedChildId
-                : ''),
+              patch.selectedChildId ?? (selectedChildId && selectedChildId !== 'preview-child' ? selectedChildId : ''),
             createdAt: serverTimestamp(),
             updatedAt: serverTimestamp(),
           });
@@ -768,10 +584,9 @@ export function App() {
     const nextLang: Language = lang === 'de' ? 'en' : 'de';
     setLang(nextLang);
     if (!auth.currentUser) return;
-    const uid = auth.currentUser.uid;
     setIsSyncing(true);
     try {
-      await upsertFamilyPrefs(uid, { lang: nextLang });
+      await upsertFamilyPrefs(auth.currentUser.uid, { lang: nextLang });
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : String(err));
     } finally {
@@ -781,192 +596,84 @@ export function App() {
 
   const handleSelectChild = async (childId: string) => {
     setSelectedChildId(childId);
-    if (document.activeElement instanceof HTMLElement) {
-      document.activeElement.blur();
-    }
+    if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     if (!auth.currentUser) return;
-    const uid = auth.currentUser.uid;
     try {
-      await upsertFamilyPrefs(uid, { selectedChildId: childId });
+      await upsertFamilyPrefs(auth.currentUser.uid, { selectedChildId: childId });
     } catch (err) {
       setErrorBanner(err instanceof Error ? err.message : String(err));
     }
   };
 
-  const handleAddChild = async (
-    name: string,
-    avatar: string,
-    grade: GradeId = 1,
-    subject: SubjectId = 'math'
-  ): Promise<boolean> => {
-    const currentUser = await ensureSignedIn();
-    if (!currentUser) return false;
-    setIsSyncing(true);
+  const handleAddChild = async (name: string, avatar: string, grade: GradeId = 1, subject: SubjectId = 'math') => {
     setErrorBanner(null);
-    try {
-      const cleanName = name.trim().slice(0, 40);
-      const g1Initial = {
-        ...DEFAULT_G1_CONFIG,
-        enabledTopics: [...DEFAULT_G1_CONFIG.enabledTopics],
-      };
-      const g3Initial = {
-        ...DEFAULT_G3_CONFIG,
-        enabledTopics: [...DEFAULT_G3_CONFIG.enabledTopics],
-        timesTables: [...DEFAULT_G3_CONFIG.timesTables],
-      };
+    const created = await runSignedInWrite(OperationType.CREATE, 'children', async (u) => {
       const ref = await addDoc(collection(db, 'children'), {
-        ownerId: currentUser.uid,
-        name: cleanName,
-        avatar,
-        subject,
-        grade,
-        stars: 0,
-        streak: 0,
-        bestStreak: 0,
-        settings: {
-          difficulty: DEFAULT_CHILD_SETTINGS.difficulty,
-          allowBridging: DEFAULT_CHILD_SETTINGS.allowBridging,
-          categories: { ...DEFAULT_CHILD_SETTINGS.categories },
-        },
-        moduleSettings: {
-          'math-g1': g1Initial,
-          'math-g3': g3Initial,
-        },
+        ...makeDefaultChildFields(u.uid, name.trim().slice(0, 40), avatar, grade, subject),
         createdAt: serverTimestamp(),
         updatedAt: serverTimestamp(),
       });
-      await upsertFamilyPrefs(currentUser.uid, { selectedChildId: ref.id });
+      await upsertFamilyPrefs(u.uid, { selectedChildId: ref.id });
       setSelectedChildId(ref.id);
       return true;
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : String(err));
-      handleFirestoreError(err, OperationType.CREATE, 'children');
-    } finally {
-      setIsSyncing(false);
-    }
+    });
+    return Boolean(created);
   };
 
   const handleRenameChild = async (childId: string, name: string, avatar: string) => {
-    const currentUser = await ensureSignedIn();
-    if (!currentUser || childId === 'preview-child') return;
-    setIsSyncing(true);
-    try {
-      await updateDoc(doc(db, 'children', childId), {
-        name: name.trim().slice(0, 40),
-        avatar,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : String(err));
-      handleFirestoreError(err, OperationType.UPDATE, `children/${childId}`);
-    } finally {
-      setIsSyncing(false);
-    }
+    await runSignedInWrite(
+      OperationType.UPDATE,
+      `children/${childId}`,
+      () => updateDoc(doc(db, 'children', childId), { name: name.trim().slice(0, 40), avatar, updatedAt: serverTimestamp() }),
+      childId !== 'preview-child'
+    );
   };
 
   const handleDeleteChild = async (childId: string) => {
-    const currentUser = await ensureSignedIn();
-    if (!currentUser || childId === 'preview-child' || childrenList.length <= 1) return;
-    setIsSyncing(true);
-    try {
-      const related = attempts.filter((a) => a.childId === childId);
-      if (related.length === 0) {
-        const batch = writeBatch(db);
-        batch.delete(doc(db, 'children', childId));
-        await batch.commit();
-      } else {
-        for (let i = 0; i < related.length; i += 400) {
-          const batch = writeBatch(db);
-          for (const a of related.slice(i, i + 400)) {
-            batch.delete(doc(db, 'attempts', a.id));
-          }
-          if (i + 400 >= related.length) {
-            batch.delete(doc(db, 'children', childId));
-          }
-          await batch.commit();
+    await runSignedInWrite(
+      OperationType.DELETE,
+      `children/${childId}`,
+      async () => {
+        const refs = [
+          ...attempts.filter((a) => a.childId === childId).map((a) => doc(db, 'attempts', a.id)),
+          doc(db, 'children', childId),
+        ];
+        await deleteDocsInBatches(refs);
+        setFailedSaves((prev) => {
+          const entries = Object.entries(prev).filter(([, item]) => item.targetChildId !== childId);
+          return entries.length === Object.keys(prev).length ? prev : Object.fromEntries(entries);
+        });
+        if (selectedChildId === childId) {
+          const remaining = childrenList.find((c) => c.id !== childId);
+          if (remaining) setSelectedChildId(remaining.id);
         }
-      }
-      setFailedSaves((prev) => {
-        const entries = Object.entries(prev).filter(
-          ([, item]) => item.targetChildId !== childId
-        );
-        return entries.length === Object.keys(prev).length
-          ? prev
-          : Object.fromEntries(entries);
-      });
-      if (selectedChildId === childId) {
-        const remaining = childrenList.find((c) => c.id !== childId);
-        if (remaining) {
-          setSelectedChildId(remaining.id);
-        }
-      }
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : String(err));
-      handleFirestoreError(err, OperationType.DELETE, `children/${childId}`);
-    } finally {
-      setIsSyncing(false);
-    }
+      },
+      childId !== 'preview-child' && childrenList.length > 1
+    );
   };
 
-  const handleUpdateChildCurriculum = async (
-    childId: string,
-    patch: ChildCurriculumPatch
-  ) => {
-    const currentUser = await ensureSignedIn();
-    if (!currentUser || childId === 'preview-child') return;
-    setIsSyncing(true);
-    try {
-      await updateDoc(doc(db, 'children', childId), {
-        subject: patch.subject,
-        grade: patch.grade,
-        settings: patch.settings,
-        moduleSettings: patch.moduleSettings,
-        updatedAt: serverTimestamp(),
-      });
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : String(err));
-      handleFirestoreError(err, OperationType.UPDATE, `children/${childId}`);
-    } finally {
-      setIsSyncing(false);
-    }
+  const handleUpdateChildCurriculum = async (childId: string, patch: ChildCurriculumPatch) => {
+    await runSignedInWrite(
+      OperationType.UPDATE,
+      `children/${childId}`,
+      () => updateDoc(doc(db, 'children', childId), { ...patch, updatedAt: serverTimestamp() }),
+      childId !== 'preview-child'
+    );
   };
 
   const handleClearHistory = async (targetChildId: string | 'all') => {
-    const currentUser = await ensureSignedIn();
-    if (!currentUser) return;
-    setIsSyncing(true);
-    try {
-      const matchingAttempts =
-        targetChildId === 'all'
-          ? attempts
-          : attempts.filter((a) => a.childId === targetChildId);
-
-      for (let i = 0; i < matchingAttempts.length; i += 400) {
+    await runSignedInWrite(OperationType.DELETE, 'attempts', async () => {
+      const matchingAttempts = targetChildId === 'all' ? attempts : attempts.filter((a) => a.childId === targetChildId);
+      await deleteDocsInBatches(matchingAttempts.map((a) => doc(db, 'attempts', a.id)));
+      const targetChildren = targetChildId === 'all' ? childrenList : childrenList.filter((c) => c.id === targetChildId);
+      if (targetChildren.length > 0) {
         const batch = writeBatch(db);
-        for (const a of matchingAttempts.slice(i, i + 400)) {
-          batch.delete(doc(db, 'attempts', a.id));
+        for (const c of targetChildren) {
+          batch.update(doc(db, 'children', c.id), { stars: 0, streak: 0, bestStreak: 0, updatedAt: serverTimestamp() });
         }
         await batch.commit();
       }
-
-      const targetChildren =
-        targetChildId === 'all'
-          ? childrenList
-          : childrenList.filter((c) => c.id === targetChildId);
-      for (const c of targetChildren) {
-        await updateDoc(doc(db, 'children', c.id), {
-          stars: 0,
-          streak: 0,
-          bestStreak: 0,
-          updatedAt: serverTimestamp(),
-        });
-      }
-    } catch (err) {
-      setErrorBanner(err instanceof Error ? err.message : String(err));
-      handleFirestoreError(err, OperationType.DELETE, 'attempts');
-    } finally {
-      setIsSyncing(false);
-    }
+    });
   };
 
   const maxDigits = problem.maxDigits ?? 4;
@@ -974,11 +681,8 @@ export function App() {
   const handleDigit = useCallback(
     (digit: string) => {
       if (feedback?.type === 'success') return;
-      if (problem.inputType === 'quotientRemainder' && activeSlot === 'secondary') {
-        setSecondaryInput((prev) => (prev.length < maxDigits ? prev + digit : prev));
-        return;
-      }
-      setUserInput((prev) => (prev.length < maxDigits ? prev + digit : prev));
+      const setter = problem.inputType === 'quotientRemainder' && activeSlot === 'secondary' ? setSecondaryInput : setUserInput;
+      setter((prev) => (prev.length < maxDigits ? prev + digit : prev));
     },
     [activeSlot, feedback?.type, maxDigits, problem.inputType]
   );
@@ -986,9 +690,8 @@ export function App() {
   const handleBackspace = useCallback(() => {
     if (feedback?.type === 'success') return;
     if (problem.inputType === 'quotientRemainder' && activeSlot === 'secondary') {
-      if (secondaryInput.length > 0) {
-        setSecondaryInput((prev) => prev.slice(0, -1));
-      } else {
+      if (secondaryInput.length > 0) setSecondaryInput((prev) => prev.slice(0, -1));
+      else {
         setActiveSlot('primary');
         setUserInput((prev) => prev.slice(0, -1));
       }
@@ -996,13 +699,6 @@ export function App() {
     }
     setUserInput((prev) => prev.slice(0, -1));
   }, [activeSlot, feedback?.type, problem.inputType, secondaryInput.length]);
-
-  const handleToggleHint = () => {
-    setShowHint((prev) => {
-      if (!prev) setHintUsed(true);
-      return !prev;
-    });
-  };
 
   const commitSolvedAttempt = useCallback(
     async (
@@ -1014,86 +710,50 @@ export function App() {
       activeSavesCountRef.current += 1;
       setIsSyncing(true);
 
-      const executeAttemptTransaction = async (): Promise<CommittedAttemptResult | null> => {
-        return runTransaction(db, async (tx) => {
+      const executeAttemptTransaction = (): Promise<CommittedAttemptResult | null> =>
+        runTransaction(db, async (tx) => {
           const attemptRef = doc(db, 'attempts', payload.attemptId);
           const childRef = doc(db, 'children', targetChildId);
           const existingAttempt = await tx.get(attemptRef);
           if (existingAttempt.exists()) {
             const childSnap = await tx.get(childRef);
-            if (!childSnap.exists()) {
-              return null;
-            }
+            if (!childSnap.exists()) return null;
             const childData = childSnap.data();
-            const attemptData = existingAttempt.data();
-            const rawCat = String(attemptData.category ?? payload.problem.category);
-            const category: TopicKey = (ALL_TOPIC_KEYS as readonly string[]).includes(rawCat)
-              ? (rawCat as TopicKey)
-              : payload.problem.category;
-            const inferredGrade: GradeId =
-              attemptData.grade === 3 ||
-              (G3_CATEGORY_KEYS as readonly string[]).includes(category)
-                ? 3
-                : 1;
+            const d = existingAttempt.data();
             return {
               nextStars: Number(childData.stars ?? 0),
               nextStreak: Number(childData.streak ?? 0),
               nextBestStreak: Number(childData.bestStreak ?? 0),
-              attempt: {
-                id: payload.attemptId,
-                ownerId: String(attemptData.ownerId ?? uid),
-                childId: String(attemptData.childId ?? targetChildId),
-                childName: String(attemptData.childName ?? childData.name ?? 'Kind 1'),
-                subject: 'math',
-                grade: inferredGrade,
-                category,
-                difficulty: parseDifficulty(
-                  attemptData.difficulty ?? payload.problem.difficulty
-                ),
-                question: String(
-                  attemptData.question ?? payload.problem.questionText.slice(0, 240)
-                ),
-                expectedAnswer: String(
-                  attemptData.expectedAnswer ?? payload.expectedAnswerText.slice(0, 40)
-                ),
-                firstTry: Boolean(attemptData.firstTry ?? payload.firstTry),
-                attemptsCount: Number(attemptData.attemptsCount ?? payload.attemptsCount),
-                durationSec: Number(attemptData.durationSec ?? payload.durationSec),
-                hintUsed: Boolean(attemptData.hintUsed ?? payload.hintUsed),
-                createdAt: attemptData.createdAt ?? Timestamp.now(),
-              },
+              attempt: parseAttemptDoc(
+                payload.attemptId,
+                {
+                  ...d,
+                  childId: d.childId ?? targetChildId,
+                  childName: d.childName ?? childData.name ?? 'Kind 1',
+                  category: d.category ?? payload.problem.category,
+                  difficulty: d.difficulty ?? payload.problem.difficulty,
+                  question: d.question ?? payload.problem.questionText.slice(0, 240),
+                  expectedAnswer: d.expectedAnswer ?? payload.expectedAnswerText.slice(0, 40),
+                  firstTry: d.firstTry ?? payload.firstTry,
+                  attemptsCount: d.attemptsCount ?? payload.attemptsCount,
+                  durationSec: d.durationSec ?? payload.durationSec,
+                  hintUsed: d.hintUsed ?? payload.hintUsed,
+                  createdAt: d.createdAt ?? Timestamp.now(),
+                },
+                uid
+              ),
             };
           }
 
           const childSnap = await tx.get(childRef);
-          if (!childSnap.exists()) {
-            throw new Error('Child profile no longer exists.');
-          }
+          if (!childSnap.exists()) throw new Error('Child profile no longer exists.');
           const data = childSnap.data();
-          const currentStars = Number(data.stars ?? 0);
           const currentStreak = Number(data.streak ?? 0);
-          const currentBestStreak = Number(data.bestStreak ?? 0);
           const childName = String(data.name ?? 'Kind 1');
-
-          const nextStars = currentStars + 1;
-          const nextStreak = options?.preserveStreak
-            ? currentStreak
-            : payload.firstTry
-              ? currentStreak + 1
-              : 0;
-          const nextBestStreak = Math.max(currentBestStreak, nextStreak);
-          const questionText = payload.problem.questionText.slice(0, 240);
-          const expectedAnswerText = payload.expectedAnswerText.slice(0, 40);
-          const clampedAttemptsCount = Math.min(100, payload.attemptsCount);
-
-          tx.update(childRef, {
-            stars: nextStars,
-            streak: nextStreak,
-            bestStreak: nextBestStreak,
-            updatedAt: serverTimestamp(),
-          });
-
-          tx.set(attemptRef, {
+          const nextStars = Number(data.stars ?? 0) + 1;
+          const nextStreak = options?.preserveStreak ? currentStreak : payload.firstTry ? currentStreak + 1 : 0;
+          const nextBestStreak = Math.max(Number(data.bestStreak ?? 0), nextStreak);
+          const baseAttempt = {
             ownerId: uid,
             childId: targetChildId,
             childName,
@@ -1101,39 +761,29 @@ export function App() {
             grade: payload.problem.grade,
             category: payload.problem.category,
             difficulty: payload.problem.difficulty,
-            question: questionText,
-            expectedAnswer: expectedAnswerText,
+            question: payload.problem.questionText.slice(0, 240),
+            expectedAnswer: payload.expectedAnswerText.slice(0, 40),
             firstTry: payload.firstTry,
-            attemptsCount: clampedAttemptsCount,
+            attemptsCount: Math.min(100, payload.attemptsCount),
             durationSec: payload.durationSec,
             hintUsed: payload.hintUsed,
-            createdAt: serverTimestamp(),
+          };
+
+          tx.update(childRef, {
+            stars: nextStars,
+            streak: nextStreak,
+            bestStreak: nextBestStreak,
+            updatedAt: serverTimestamp(),
           });
+          tx.set(attemptRef, { ...baseAttempt, createdAt: serverTimestamp() });
 
           return {
             nextStars,
             nextStreak,
             nextBestStreak,
-            attempt: {
-              id: payload.attemptId,
-              ownerId: uid,
-              childId: targetChildId,
-              childName,
-              subject: payload.problem.subject,
-              grade: payload.problem.grade,
-              category: payload.problem.category,
-              difficulty: payload.problem.difficulty,
-              question: questionText,
-              expectedAnswer: expectedAnswerText,
-              firstTry: payload.firstTry,
-              attemptsCount: clampedAttemptsCount,
-              durationSec: payload.durationSec,
-              hintUsed: payload.hintUsed,
-              createdAt: Timestamp.now(),
-            },
+            attempt: { id: payload.attemptId, ...baseAttempt, createdAt: Timestamp.now() },
           };
         });
-      };
 
       const previous = saveQueueRef.current[targetChildId] ?? Promise.resolve();
       const task = previous
@@ -1148,9 +798,7 @@ export function App() {
               if (!isFirestoreAuthError(err)) throw err;
               const status = await verifyAuthSession(true);
               if (status === 'expired') {
-                if (lastUidRef.current === uid) {
-                  setSessionExpired(true);
-                }
+                if (lastUidRef.current === uid) setSessionExpired(true);
                 throw err;
               }
               if (status === 'valid' && lastUidRef.current === uid) {
@@ -1165,19 +813,12 @@ export function App() {
                 setChildrenList((prev) =>
                   prev.map((c) =>
                     c.id === targetChildId
-                      ? {
-                          ...c,
-                          stars: committed.nextStars,
-                          streak: committed.nextStreak,
-                          bestStreak: committed.nextBestStreak,
-                        }
+                      ? { ...c, stars: committed.nextStars, streak: committed.nextStreak, bestStreak: committed.nextBestStreak }
                       : c
                   )
                 );
                 setAttempts((prev) =>
-                  prev.some((a) => a.id === committed.attempt.id)
-                    ? prev
-                    : [committed.attempt, ...prev]
+                  prev.some((a) => a.id === committed.attempt.id) ? prev : [committed.attempt, ...prev]
                 );
               }
               setFailedSaves((prev) => {
@@ -1186,23 +827,16 @@ export function App() {
                 delete next[payload.attemptId];
                 return next;
               });
-              if (listenerDegradedRef.current) {
-                reconnectListenersRef.current?.(false);
-              }
+              if (listenerDegradedRef.current) reconnectListenersRef.current?.(false);
             }
           } catch (err) {
             if (lastUidRef.current === uid) {
-              setFailedSaves((prev) => ({
-                ...prev,
-                [payload.attemptId]: { uid, targetChildId, payload },
-              }));
+              setFailedSaves((prev) => ({ ...prev, [payload.attemptId]: { uid, targetChildId, payload } }));
               setErrorBanner(err instanceof Error ? err.message : String(err));
             }
           } finally {
             activeSavesCountRef.current = Math.max(0, activeSavesCountRef.current - 1);
-            if (activeSavesCountRef.current === 0) {
-              setIsSyncing(false);
-            }
+            if (activeSavesCountRef.current === 0) setIsSyncing(false);
           }
         });
 
@@ -1212,25 +846,16 @@ export function App() {
     []
   );
 
-  // Resume saving queued completed problems once auth, family preferences, and child profiles resolve
+  // Resume saving queued completed problems once auth, family prefs, and child profiles resolve
   useEffect(() => {
-    if (
-      !user ||
-      sessionExpired ||
-      !familyLoaded ||
-      childrenList.length === 0 ||
-      pendingSaveRef.current.length === 0
-    ) {
+    if (!user || sessionExpired || !familyLoaded || childrenList.length === 0 || pendingSaveRef.current.length === 0) {
       return;
     }
-    const targetChild =
-      childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
+    const targetChild = childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
     if (!targetChild) return;
     const queued = pendingSaveRef.current;
     pendingSaveRef.current = [];
-    for (const pending of queued) {
-      void commitSolvedAttempt(user.uid, targetChild.id, pending);
-    }
+    for (const pending of queued) void commitSolvedAttempt(user.uid, targetChild.id, pending);
   }, [user, sessionExpired, familyLoaded, childrenList, selectedChildId, commitSolvedAttempt]);
 
   // Automatically retry unsaved results after recovering from an expired session
@@ -1238,11 +863,8 @@ export function App() {
     const wasExpired = prevSessionExpiredRef.current;
     prevSessionExpiredRef.current = sessionExpired;
     if (!wasExpired || sessionExpired || !user) return;
-    const toRetry = Object.values(failedSaves).filter((item) => item.uid === user.uid);
-    for (const item of toRetry) {
-      void commitSolvedAttempt(item.uid, item.targetChildId, item.payload, {
-        preserveStreak: true,
-      });
+    for (const item of Object.values(failedSaves).filter((i) => i.uid === user.uid)) {
+      void commitSolvedAttempt(item.uid, item.targetChildId, item.payload, { preserveStreak: true });
     }
   }, [sessionExpired, user, failedSaves, commitSolvedAttempt]);
 
@@ -1250,25 +872,14 @@ export function App() {
     async (overrideValue?: string) => {
       if (feedback?.type === 'success') return;
       const primary = (overrideValue ?? userInput).trim();
-      if (!primary) return;
-      if (
-        problem.inputType === 'quotientRemainder' &&
-        secondaryInput.trim().length === 0
-      ) {
-        return;
-      }
+      if (!primary || (problem.inputType === 'quotientRemainder' && !secondaryInput.trim())) return;
       if (overrideValue) setUserInput(overrideValue);
 
       const nextAttempts = attemptsCount + 1;
       setAttemptsCount(nextAttempts);
 
-      const isCorrect = checkProblemAnswer(problem, primary, secondaryInput);
-
-      if (!isCorrect) {
-        setFeedback({
-          type: 'retry',
-          message: activeModule.retryHintMessage[lang],
-        });
+      if (!checkProblemAnswer(problem, primary, secondaryInput)) {
+        setFeedback({ type: 'retry', message: activeModule.retryHintMessage[lang] });
         if (problem.inputType !== 'choice') {
           setUserInput('');
           setSecondaryInput('');
@@ -1276,19 +887,10 @@ export function App() {
         }
         setShowHint(true);
         setHintUsed(true);
-        if (
-          auth.currentUser &&
-          !sessionExpiredRef.current &&
-          selectedChild.id !== 'preview-child'
-        ) {
+        if (auth.currentUser && !sessionExpiredRef.current && selectedChild.id !== 'preview-child') {
           const resetChildId = selectedChild.id;
-          setChildrenList((prev) =>
-            prev.map((c) => (c.id === resetChildId ? { ...c, streak: 0 } : c))
-          );
-          void updateDoc(doc(db, 'children', resetChildId), {
-            streak: 0,
-            updatedAt: serverTimestamp(),
-          }).catch((err) => {
+          setChildrenList((prev) => prev.map((c) => (c.id === resetChildId ? { ...c, streak: 0 } : c)));
+          void updateDoc(doc(db, 'children', resetChildId), { streak: 0, updatedAt: serverTimestamp() }).catch((err) => {
             console.warn('Failed to reset streak:', err);
           });
         }
@@ -1298,53 +900,35 @@ export function App() {
       const firstTry = nextAttempts === 1;
       const avatarLine = t.avatarPraise[selectedChild.avatar];
       const praisePool = avatarLine ? [avatarLine, ...t.greatJob] : t.greatJob;
-      const praise = praisePool[Math.floor(Math.random() * praisePool.length)];
       setFeedback({
         type: 'success',
-        message: praise,
+        message: praisePool[Math.floor(Math.random() * praisePool.length)],
         bonus: firstTry ? t.firstTryBonus : t.secondTryStar,
       });
-
-      const durationSec = Math.max(
-        0.1,
-        Math.min(3600, Math.round(((Date.now() - startTimeRef.current) / 1000) * 10) / 10)
-      );
-      const expectedAnswerText =
-        problem.expectedAnswerDisplay?.[lang] ?? problem.correctAnswer;
 
       const payload: PendingAttemptPayload = {
         attemptId: doc(collection(db, 'attempts')).id,
         problem,
-        expectedAnswerText,
+        expectedAnswerText: problem.expectedAnswerDisplay?.[lang] ?? problem.correctAnswer,
         firstTry,
         attemptsCount: nextAttempts,
-        durationSec,
+        durationSec: Math.max(0.1, Math.min(3600, Math.round(((Date.now() - startTimeRef.current) / 1000) * 10) / 10)),
         hintUsed,
       };
 
-      // Prompt Google Sign-In on first save (guest preview mode)
       if (!auth.currentUser) {
         pendingSaveRef.current.push(payload);
-        const signedInUser = await ensureSignedIn();
-        if (!signedInUser && !auth.currentUser) {
-          pendingSaveRef.current = pendingSaveRef.current.filter(
-            (item) => item.attemptId !== payload.attemptId
-          );
+        if (!(await ensureSignedIn()) && !auth.currentUser) {
+          pendingSaveRef.current = pendingSaveRef.current.filter((item) => item.attemptId !== payload.attemptId);
         }
         return;
       }
 
-      const targetChild =
-        childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
-
-      // Preserve targetChildId in failedSaves if the session expired so cancelled re-auth stays visible
+      const targetChild = childrenList.find((c) => c.id === selectedChildId) ?? childrenList[0];
       if (sessionExpiredRef.current) {
         if (targetChild) {
           const uid = auth.currentUser.uid;
-          setFailedSaves((prev) => ({
-            ...prev,
-            [payload.attemptId]: { uid, targetChildId: targetChild.id, payload },
-          }));
+          setFailedSaves((prev) => ({ ...prev, [payload.attemptId]: { uid, targetChildId: targetChild.id, payload } }));
         } else {
           pendingSaveRef.current.push(payload);
         }
@@ -1356,38 +940,17 @@ export function App() {
         pendingSaveRef.current.push(payload);
         return;
       }
-
       await commitSolvedAttempt(auth.currentUser.uid, targetChild.id, payload);
     },
-    [
-      activeModule.retryHintMessage,
-      attemptsCount,
-      childrenList,
-      commitSolvedAttempt,
-      ensureSignedIn,
-      feedback?.type,
-      hintUsed,
-      lang,
-      problem,
-      secondaryInput,
-      selectedChild.avatar,
-      selectedChild.id,
-      selectedChildId,
-      t,
-      userInput,
-    ]
+    [activeModule.retryHintMessage, attemptsCount, childrenList, commitSolvedAttempt, ensureSignedIn, feedback?.type, hintUsed, lang, problem, secondaryInput, selectedChild.avatar, selectedChild.id, selectedChildId, t, userInput]
   );
 
   const handleToggleMode = async () => {
     if (mode === 'practice') {
-      const currentUser = await ensureSignedIn();
-      if (!currentUser) return;
-      setMode('parent');
+      if (await ensureSignedIn()) setMode('parent');
     } else {
       setMode('practice');
-      if (document.activeElement instanceof HTMLElement) {
-        document.activeElement.blur();
-      }
+      if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
     }
   };
 
@@ -1400,6 +963,8 @@ export function App() {
         : isSyncing
           ? 'syncing'
           : 'synced';
+  const failedList = Object.values(failedSaves);
+  const showExternalLink = needsExternalBrowser || isEmbeddedIframe();
 
   return (
     <div className="flex min-h-[100dvh] flex-col">
@@ -1416,89 +981,46 @@ export function App() {
         onSelectChild={(id) => void handleSelectChild(id)}
         onAddChild={handleAddChild}
         onSignIn={() => void ensureSignedIn({ forceReauth: sessionExpired })}
-        onSignOut={() => void handleSignOutClick()}
+        onSignOut={() => {
+          setErrorBanner(null);
+          void signOutUser().then(() => setMode('practice'));
+        }}
       />
 
-      {/* Sign-in prompt banner for guest preview mode */}
       {authReady && !user && (
-        <div className="mx-auto mt-1.5 w-full max-w-3xl px-2.5 sm:mt-2 sm:px-4">
-          <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 rounded-xl border border-sky-200 bg-sky-50/95 px-2.5 py-1.5 text-[11px] leading-tight text-sky-950 shadow-xs sm:flex-nowrap sm:px-3 sm:text-xs">
-            <span className="min-w-[160px] flex-1 font-semibold">{t.guestPrompt}</span>
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleSignInClick}
-                className="inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-sky-700 active:scale-95 sm:rounded-xl sm:text-xs"
-              >
-                <LogIn className="h-3.5 w-3.5" />
-                <span>{t.signIn}</span>
-              </button>
-              {(needsExternalBrowser || isEmbeddedIframe()) && (
-                <a
-                  href={getStandaloneUrl()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-sky-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-sky-900 hover:bg-sky-100 sm:rounded-xl sm:text-xs"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  <span>{t.openInBrowser}</span>
-                </a>
-              )}
-            </div>
-          </div>
-        </div>
+        <AuthBanner
+          tone="sky"
+          message={t.guestPrompt}
+          buttonLabel={t.signIn}
+          externalLabel={t.openInBrowser}
+          showExternalLink={showExternalLink}
+          onAction={() => void ensureSignedIn()}
+        />
       )}
 
-      {/* Re-authentication banner when an active session expires */}
       {user && sessionExpired && (
-        <div className="mx-auto mt-1.5 w-full max-w-3xl px-2.5 sm:mt-2 sm:px-4">
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 rounded-xl border-2 border-rose-300 bg-rose-50 px-2.5 py-1.5 text-[11px] leading-tight text-rose-950 shadow-xs sm:flex-nowrap sm:px-3 sm:text-xs"
-          >
-            <span className="min-w-[160px] flex-1 font-semibold">{t.sessionExpiredPrompt}</span>
-            <div className="flex shrink-0 flex-wrap items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => void ensureSignedIn({ forceReauth: true })}
-                className="inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg bg-rose-600 px-2.5 py-1 text-[11px] font-extrabold text-white transition hover:bg-rose-700 active:scale-95 sm:rounded-xl sm:text-xs"
-              >
-                <LogIn className="h-3.5 w-3.5" />
-                <span>{t.signInAgain}</span>
-              </button>
-              {(needsExternalBrowser || isEmbeddedIframe()) && (
-                <a
-                  href={getStandaloneUrl()}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex min-h-[28px] shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-rose-300 bg-white px-2.5 py-1 text-[11px] font-extrabold text-rose-900 hover:bg-rose-100 sm:rounded-xl sm:text-xs"
-                >
-                  <ExternalLink className="h-3.5 w-3.5" />
-                  <span>{t.openInBrowser}</span>
-                </a>
-              )}
-            </div>
-          </div>
-        </div>
+        <AuthBanner
+          tone="rose"
+          role="alert"
+          message={t.sessionExpiredPrompt}
+          buttonLabel={t.signInAgain}
+          externalLabel={t.openInBrowser}
+          showExternalLink={showExternalLink}
+          onAction={() => void ensureSignedIn({ forceReauth: true })}
+        />
       )}
 
-      {/* Persistent retry banner for unsaved results */}
-      {Object.keys(failedSaves).length > 0 && (
-        <div className="mx-auto mt-3 w-full max-w-3xl px-3 sm:px-4">
-          <div
-            role="status"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs font-semibold text-amber-950"
-          >
-            <span>{t.unsavedResults(Object.keys(failedSaves).length)}</span>
+      {failedList.length > 0 && (
+        <div className="mx-auto mt-1.5 w-full max-w-3xl px-2.5 sm:mt-2 sm:px-4">
+          <div role="status" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-amber-300 bg-amber-50 px-3 py-2 text-xs font-semibold text-amber-950">
+            <span>{t.unsavedResults(failedList.length)}</span>
             <button
               type="button"
-              onClick={() => {
-                for (const item of Object.values(failedSaves)) {
-                  void commitSolvedAttempt(item.uid, item.targetChildId, item.payload, {
-                    preserveStreak: true,
-                  });
-                }
-              }}
+              onClick={() =>
+                failedList.forEach((item) =>
+                  void commitSolvedAttempt(item.uid, item.targetChildId, item.payload, { preserveStreak: true })
+                )
+              }
               className="inline-flex items-center gap-1 rounded-lg bg-amber-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-amber-700"
             >
               <RotateCw className="h-3 w-3" />
@@ -1508,19 +1030,11 @@ export function App() {
         </div>
       )}
 
-      {/* Dismissible error banner */}
       {errorBanner && (
-        <div className="mx-auto mt-3 w-full max-w-3xl px-3 sm:px-4">
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border-2 border-rose-300 bg-rose-50 px-3.5 py-2.5 text-xs font-semibold text-rose-900"
-          >
+        <div className="mx-auto mt-1.5 w-full max-w-3xl px-2.5 sm:mt-2 sm:px-4">
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-rose-300 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-900">
             <span className="min-w-0 flex-1 break-words">{errorBanner}</span>
-            <button
-              type="button"
-              onClick={() => setErrorBanner(null)}
-              className="rounded-lg bg-rose-200 px-2 py-1 text-[11px] font-bold text-rose-900"
-            >
+            <button type="button" onClick={() => setErrorBanner(null)} className="rounded-lg bg-rose-200 px-2 py-1 text-[11px] font-bold text-rose-900">
               OK
             </button>
           </div>
@@ -1544,7 +1058,12 @@ export function App() {
             onBackspace={handleBackspace}
             onSelectSlot={setActiveSlot}
             onSubmitAnswer={(v) => void handleSubmitAnswer(v)}
-            onToggleHint={handleToggleHint}
+            onToggleHint={() =>
+              setShowHint((prev) => {
+                if (!prev) setHintUsed(true);
+                return !prev;
+              })
+            }
             onNextProblem={() => startNewProblem(selectedChild, problem.questionText)}
           />
         ) : (

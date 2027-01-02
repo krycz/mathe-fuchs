@@ -27,13 +27,13 @@ npx eslint firestore.rules     # Lint Firestore security rules
 - `src/components/PracticeView.tsx` — Exercise card, tactile keypad/choice/compare/quotient-remainder inputs, keyboard shortcuts, hints.
 - `src/components/ParentPanel.tsx` — Per-child grade/difficulty/topic/times-table controls, child management, analytics charts, CSV/TSV export.
 - `src/components/VisualAid.tsx` — Grade 1 & Grade 3 SVG/interactive visual aids (including the tappable 20-frame).
-- `src/curricula/types.ts`, `src/curricula/registry.ts`, `src/curricula/math/` — Modular Lehrplan 21 curriculum registry (`math-g1`, `math-g3`).
+- `src/curricula/types.ts`, `src/curricula/registry.ts`, `src/curricula/math/` — Modular Lehrplan 21 curriculum registry (`math-g1`, `math-g3`) with declarative `*.data.json` config files.
 - `src/dev/ScreenshotFixtureApp.tsx` — Dev-only deterministic mock-data fixture for screenshot capture (loaded only under `import.meta.env.DEV` with `?fixture=...`; tree-shaken out of production builds).
-- `src/i18n.ts` — Complete `de` / `en` UI translations (`TRANSLATIONS`).
-- `src/types.ts` — Shared TypeScript domain models, topic keys, defaults, and `VisualAid` union.
-- `src/firebase.ts` — Firebase initialization, Google Sign-In helper, error reporting helper.
+- `src/i18n.ts`, `src/locales/{de,en}.json` — Typed `de` / `en` UI translations adapter and locale JSON files (`TRANSLATIONS`).
+- `src/types.ts` — Shared TypeScript domain models, Valibot v1 Firestore parsers, topic keys, defaults, and `VisualAid` union.
+- `src/firebase.ts` — Firebase initialization, Google Sign-In helper, session verification, and error reporting helpers.
 - `scripts/capture-screenshots.mjs` — Automated Playwright script that captures `public/help/images/{de,en}/*.png` against `ScreenshotFixtureApp`.
-- `server.js` — Express server serving `dist/` with long-cache `/assets`, `/help` redirect to `/help/de.html`, and `no-cache` HTML fallback.
+- `server.js` — Lightweight `node:http` + `sirv` server serving `dist/` with long-cache `/assets`, `/help` redirect to `/help/de.html`, and `no-cache` HTML fallback.
 - `firebase-blueprint.json`, `firestore.rules` — Firestore data schema documentation and owner-scoped security rules.
 - `public/help/de.html`, `public/help/en.html`, `public/help/styles.css`, `public/help/index.html` — Responsive bilingual HTML user guides served directly from the app at `/help/de.html` and `/help/en.html`.
 - `public/help/images/de/`, `public/help/images/en/` — Generated bilingual UI screenshots embedded in the HTML user guides and `README.md`.

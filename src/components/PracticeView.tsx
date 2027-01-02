@@ -26,6 +26,17 @@ interface PracticeViewProps {
   onNextProblem: () => void;
 }
 
+const EQ_PILL = 'rounded-xl border-2 border-amber-200 bg-amber-50/90 px-3 py-1 font-black text-slate-900 sm:rounded-2xl sm:px-3.5 sm:py-1.5';
+const EQ_TEXT = 'text-xl sm:text-3xl';
+const ANSWER_BOX = 'inline-flex items-center justify-center rounded-xl border-[3px] font-black transition sm:min-w-[68px] sm:rounded-2xl sm:px-3 sm:py-1.5';
+
+const eqSizing = (isLong: boolean) => ({
+  gap: isLong ? 'gap-1.5 sm:gap-2.5' : 'gap-2 sm:gap-2.5',
+  pill: isLong ? 'px-2.5 py-0.5 text-base sm:text-2xl' : 'px-3 py-1 text-xl sm:text-3xl',
+  box: isLong ? 'min-w-[46px] px-2 py-0.5 text-xl sm:text-2xl' : 'min-w-[54px] px-2.5 py-1 text-2xl sm:text-3xl',
+  wrap: isLong ? 'text-base sm:text-2xl' : 'text-xl sm:text-3xl',
+});
+
 export function PracticeView({
   lang,
   t,
@@ -46,32 +57,34 @@ export function PracticeView({
 }: PracticeViewProps) {
   const isSuccess = feedback?.type === 'success';
   const isRetry = feedback?.type === 'retry';
+  const isQR = problem.inputType === 'quotientRemainder';
   const showVisual = problem.visual.alwaysShow || showHint || isRetry || isSuccess;
-  const showSecondary = showHint || isSuccess;
-  const catColor = getTopicColor(problem.category);
-  const catCopy = getTopicCopy(problem.category, lang);
   const activeModule = getChildModule(child);
-
-  const canSubmitNumber =
-    problem.inputType === 'quotientRemainder'
-      ? userInput.trim().length > 0 && secondaryInput.trim().length > 0
-      : userInput.trim().length > 0;
+  const canSubmitNumber = userInput.trim().length > 0 && (!isQR || secondaryInput.trim().length > 0);
+  const catShort = getTopicCopy(problem.category, lang).short;
+  const fullHintLabel = showHint ? t.hideHint : activeModule.hintButtonLabel[lang];
+  const hasOptionalHint =
+    !problem.visual.alwaysShow ||
+    (problem.visual.type === 'analogClock' && Boolean(problem.visual.caption)) ||
+    (problem.visual.type === 'geometryVisual' &&
+      (problem.visual.variant === 'dice' ||
+        (problem.visual.variant === 'symmetry' && Boolean(problem.visual.showAxesOnHint))));
 
   useEffect(() => {
+    const blurFocusedTrigger = () => {
+      if (
+        document.activeElement instanceof HTMLElement &&
+        document.activeElement.closest('button, a, [role="button"]')
+      ) {
+        document.activeElement.blur();
+      }
+    };
+
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.closest('input, textarea, select') || target.isContentEditable)
-      ) {
-        return;
-      }
-      const isInteractiveTrigger = Boolean(
-        target?.closest('button, a, [role="button"]')
-      );
-      if (isInteractiveTrigger && (e.key === 'Enter' || e.key === ' ')) {
-        return;
-      }
+      if (target && (target.closest('input, textarea, select') || target.isContentEditable)) return;
+      if (target?.closest('button, a, [role="button"]') && (e.key === 'Enter' || e.key === ' ')) return;
+
       if (isSuccess) {
         if (e.key === 'Enter' || e.key === ' ') {
           e.preventDefault();
@@ -79,15 +92,6 @@ export function PracticeView({
         }
         return;
       }
-
-      const blurFocusedTrigger = () => {
-        if (
-          document.activeElement instanceof HTMLElement &&
-          document.activeElement.closest('button, a, [role="button"]')
-        ) {
-          document.activeElement.blur();
-        }
-      };
 
       if (problem.inputType === 'compare') {
         if (['<', '=', '>'].includes(e.key)) {
@@ -100,47 +104,16 @@ export function PracticeView({
 
       if (problem.inputType === 'choice' && problem.choices) {
         if (/^[1-4]$/.test(e.key)) {
-          const idx = Number(e.key) - 1;
-          if (idx >= 0 && idx < problem.choices.length) {
+          const opt = problem.choices[Number(e.key) - 1];
+          if (opt) {
             e.preventDefault();
             blurFocusedTrigger();
-            onSubmitAnswer(problem.choices[idx].value);
+            onSubmitAnswer(opt.value);
           }
         }
         return;
       }
 
-      if (problem.inputType === 'quotientRemainder') {
-        if (/^[0-9]$/.test(e.key)) {
-          e.preventDefault();
-          blurFocusedTrigger();
-          onDigit(e.key);
-        } else if (e.key === 'Backspace') {
-          e.preventDefault();
-          blurFocusedTrigger();
-          onBackspace();
-        } else if (
-          e.key === ' ' ||
-          e.key === 'r' ||
-          e.key === 'R' ||
-          e.key === 'ArrowRight' ||
-          e.key === 'ArrowLeft'
-        ) {
-          e.preventDefault();
-          blurFocusedTrigger();
-          onSelectSlot(activeSlot === 'primary' ? 'secondary' : 'primary');
-        } else if (e.key === 'Enter') {
-          e.preventDefault();
-          if (activeSlot === 'primary' && userInput && !secondaryInput) {
-            onSelectSlot('secondary');
-          } else {
-            onSubmitAnswer();
-          }
-        }
-        return;
-      }
-
-      // Standard 'number'
       if (/^[0-9]$/.test(e.key)) {
         e.preventDefault();
         blurFocusedTrigger();
@@ -149,26 +122,22 @@ export function PracticeView({
         e.preventDefault();
         blurFocusedTrigger();
         onBackspace();
+      } else if (isQR && [' ', 'r', 'R', 'ArrowRight', 'ArrowLeft'].includes(e.key)) {
+        e.preventDefault();
+        blurFocusedTrigger();
+        onSelectSlot(activeSlot === 'primary' ? 'secondary' : 'primary');
       } else if (e.key === 'Enter') {
         e.preventDefault();
-        onSubmitAnswer();
+        if (isQR && activeSlot === 'primary' && userInput && !secondaryInput) {
+          onSelectSlot('secondary');
+        } else {
+          onSubmitAnswer();
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [
-    activeSlot,
-    isSuccess,
-    onBackspace,
-    onDigit,
-    onNextProblem,
-    onSelectSlot,
-    onSubmitAnswer,
-    problem.choices,
-    problem.inputType,
-    secondaryInput,
-    userInput,
-  ]);
+  }, [activeSlot, isQR, isSuccess, onBackspace, onDigit, onNextProblem, onSelectSlot, onSubmitAnswer, problem.choices, problem.inputType, secondaryInput, userInput]);
 
   const answerBoxClass = (focused = true) =>
     isSuccess
@@ -180,160 +149,81 @@ export function PracticeView({
           : 'border-slate-300 bg-slate-50 text-slate-700';
 
   const resolvedEquation =
-    typeof problem.displayEquation === 'string'
-      ? problem.displayEquation
-      : problem.displayEquation?.[lang];
+    typeof problem.displayEquation === 'string' ? problem.displayEquation : problem.displayEquation?.[lang];
+  const leftExpression = resolvedEquation ? resolvedEquation.replace(/\s*=\s*\?$/, ' =') : '';
 
   const renderEquation = () => {
     if (problem.inputType === 'choice') {
-      if (!resolvedEquation) return null;
-      return (
+      return resolvedEquation ? (
         <div className="rounded-xl border-2 border-amber-200 bg-amber-50/90 px-3 py-1.5 text-center text-xl font-black text-slate-900 sm:text-2xl">
           {resolvedEquation}
         </div>
-      );
+      ) : null;
     }
 
     if (problem.inputType === 'compare') {
       return (
         <div className="flex flex-wrap items-center justify-center gap-2 sm:gap-2.5">
-          <span className="rounded-xl border-2 border-amber-200 bg-amber-50/90 px-3 py-1 text-xl font-black text-slate-900 sm:rounded-2xl sm:px-3.5 sm:py-1.5 sm:text-3xl">
-            {problem.leftLabel}
-          </span>
-          <span
-            className={`inline-flex min-w-[54px] items-center justify-center rounded-xl border-[3px] px-2.5 py-1 text-2xl font-black transition-colors sm:min-w-[68px] sm:rounded-2xl sm:px-3 sm:py-1.5 sm:text-3xl ${answerBoxClass()}`}
-          >
+          <span className={`${EQ_PILL} ${EQ_TEXT}`}>{problem.leftLabel}</span>
+          <span className={`${ANSWER_BOX} min-w-[54px] px-2.5 py-1 text-2xl sm:text-3xl ${answerBoxClass()}`}>
             {userInput || '?'}
           </span>
-          <span className="rounded-xl border-2 border-amber-200 bg-amber-50/90 px-3 py-1 text-xl font-black text-slate-900 sm:rounded-2xl sm:px-3.5 sm:py-1.5 sm:text-3xl">
-            {problem.rightLabel}
-          </span>
+          <span className={`${EQ_PILL} ${EQ_TEXT}`}>{problem.rightLabel}</span>
         </div>
       );
     }
 
-    if (problem.inputType === 'quotientRemainder') {
-      const leftExpr = (resolvedEquation ?? '').replace(/\s*=\s*\?$/, ' =');
+    if (isQR) {
       return (
         <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2">
-          {leftExpr && (
-            <span className="rounded-xl border-2 border-amber-200 bg-amber-50/90 px-3 py-1 text-xl font-black text-slate-900 sm:rounded-2xl sm:px-3.5 sm:py-1.5 sm:text-3xl">
-              {leftExpr}
-            </span>
-          )}
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => !isSuccess && onSelectSlot('primary')}
-            aria-label={t.quotientLabel}
-            aria-pressed={activeSlot === 'primary'}
-            className={`inline-flex min-w-[54px] items-center justify-center rounded-xl border-[3px] px-2.5 py-1 text-2xl font-black transition sm:min-w-[68px] sm:rounded-2xl sm:px-3 sm:py-1.5 sm:text-3xl ${answerBoxClass(
-              activeSlot === 'primary'
-            )}`}
-          >
-            {userInput || '?'}
-          </button>
-          <span className="text-base font-extrabold text-slate-600 sm:text-xl">
-            {t.remainderLabel}
-          </span>
-          <button
-            type="button"
-            onMouseDown={(e) => e.preventDefault()}
-            onClick={() => !isSuccess && onSelectSlot('secondary')}
-            aria-label={t.remainderLabel}
-            aria-pressed={activeSlot === 'secondary'}
-            className={`inline-flex min-w-[54px] items-center justify-center rounded-xl border-[3px] px-2.5 py-1 text-2xl font-black transition sm:min-w-[68px] sm:rounded-2xl sm:px-3 sm:py-1.5 sm:text-3xl ${answerBoxClass(
-              activeSlot === 'secondary'
-            )}`}
-          >
-            {secondaryInput || '?'}
-          </button>
+          {leftExpression && <span className={`${EQ_PILL} ${EQ_TEXT}`}>{leftExpression}</span>}
+          {([
+            { slot: 'primary', val: userInput, label: t.quotientLabel },
+            { slot: 'secondary', val: secondaryInput, label: t.remainderLabel },
+          ] as const).map(({ slot, val, label }, idx) => (
+            <div key={slot} className="contents">
+              {idx === 1 && <span className="text-base font-extrabold text-slate-600 sm:text-xl">{t.remainderLabel}</span>}
+              <button
+                type="button"
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => !isSuccess && onSelectSlot(slot)}
+                aria-label={label}
+                aria-pressed={activeSlot === slot}
+                className={`${ANSWER_BOX} min-w-[54px] px-2.5 py-1 text-2xl sm:text-3xl ${answerBoxClass(activeSlot === slot)}`}
+              >
+                {val || '?'}
+              </button>
+            </div>
+          ))}
         </div>
       );
     }
 
-    if (resolvedEquation && resolvedEquation.includes('__')) {
+    if (resolvedEquation?.includes('__')) {
       const [before, after] = resolvedEquation.split('__');
-      const isLongBlank = resolvedEquation.length > 16;
+      const sz = eqSizing(resolvedEquation.length > 16);
+      const sideClass = `rounded-xl border-2 border-amber-200 bg-amber-50/90 sm:rounded-2xl sm:px-3.5 sm:py-1.5 ${sz.pill}`;
       return (
-        <div
-          className={`flex flex-wrap items-center justify-center font-black text-slate-900 ${
-            isLongBlank
-              ? 'gap-1.5 text-base sm:gap-2.5 sm:text-2xl'
-              : 'gap-2 text-xl sm:gap-2.5 sm:text-3xl'
-          }`}
-        >
-          {before.trim() && (
-            <span
-              className={`rounded-xl border-2 border-amber-200 bg-amber-50/90 sm:rounded-2xl sm:px-3.5 sm:py-1.5 ${
-                isLongBlank ? 'px-2.5 py-0.5' : 'px-3 py-1'
-              }`}
-            >
-              {before.trim()}
-            </span>
-          )}
-          <span
-            className={`inline-flex items-center justify-center rounded-xl border-[3px] font-black transition-colors sm:min-w-[68px] sm:rounded-2xl sm:px-3 sm:py-1.5 ${
-              isLongBlank
-                ? 'min-w-[46px] px-2 py-0.5 text-xl sm:text-2xl'
-                : 'min-w-[54px] px-2.5 py-1 text-2xl sm:text-3xl'
-            } ${answerBoxClass()}`}
-          >
-            {userInput || '?'}
-          </span>
-          {after.trim() && (
-            <span
-              className={`rounded-xl border-2 border-amber-200 bg-amber-50/90 sm:rounded-2xl sm:px-3.5 sm:py-1.5 ${
-                isLongBlank ? 'px-2.5 py-0.5' : 'px-3 py-1'
-              }`}
-            >
-              {after.trim()}
-            </span>
-          )}
+        <div className={`flex flex-wrap items-center justify-center font-black text-slate-900 ${sz.gap} ${sz.wrap}`}>
+          {before.trim() && <span className={sideClass}>{before.trim()}</span>}
+          <span className={`${ANSWER_BOX} ${sz.box} ${answerBoxClass()}`}>{userInput || '?'}</span>
+          {after.trim() && <span className={sideClass}>{after.trim()}</span>}
         </div>
       );
     }
 
-    const leftExpression = resolvedEquation
-      ? resolvedEquation.replace(/\s*=\s*\?$/, ' =')
-      : '';
-    const isLongExpr =
-      leftExpression.length +
-        (problem.unitSuffix ? problem.unitSuffix.length + 1 : 0) >
-      14;
-
+    const isLongExpr = leftExpression.length + (problem.unitSuffix ? problem.unitSuffix.length + 1 : 0) > 14;
+    const sz = eqSizing(isLongExpr);
     return (
-      <div
-        className={`flex flex-wrap items-center justify-center ${
-          isLongExpr ? 'gap-1.5 sm:gap-2.5' : 'gap-2 sm:gap-2.5'
-        }`}
-      >
+      <div className={`flex flex-wrap items-center justify-center ${sz.gap}`}>
         {leftExpression && (
-          <span
-            className={`rounded-xl border-2 border-amber-200 bg-amber-50/90 font-black text-slate-900 sm:rounded-2xl sm:px-3.5 sm:py-1.5 ${
-              isLongExpr
-                ? 'px-2.5 py-0.5 text-base sm:text-2xl'
-                : 'px-3 py-1 text-xl sm:text-3xl'
-            }`}
-          >
+          <span className={`rounded-xl border-2 border-amber-200 bg-amber-50/90 font-black text-slate-900 sm:rounded-2xl sm:px-3.5 sm:py-1.5 ${sz.pill}`}>
             {leftExpression}
           </span>
         )}
-        <span
-          className={`inline-flex items-center justify-center rounded-xl border-[3px] font-black transition-colors sm:min-w-[68px] sm:rounded-2xl sm:px-3 sm:py-1.5 ${
-            isLongExpr
-              ? 'min-w-[46px] px-2 py-0.5 text-xl sm:text-2xl'
-              : 'min-w-[54px] px-2.5 py-1 text-2xl sm:text-3xl'
-          } ${answerBoxClass()}`}
-        >
-          {userInput || '?'}
-        </span>
+        <span className={`${ANSWER_BOX} ${sz.box} ${answerBoxClass()}`}>{userInput || '?'}</span>
         {problem.unitSuffix && (
-          <span
-            className={`font-extrabold text-slate-700 sm:text-xl ${
-              isLongExpr ? 'text-sm' : 'text-base'
-            }`}
-          >
+          <span className={`font-extrabold text-slate-700 sm:text-xl ${isLongExpr ? 'text-sm' : 'text-base'}`}>
             {problem.unitSuffix}
           </span>
         )}
@@ -341,9 +231,8 @@ export function PracticeView({
     );
   };
 
-  const renderSuccessBar = (className = '') => {
-    if (!feedback || !isSuccess) return null;
-    return (
+  const renderSuccessBar = (className = '') =>
+    feedback && isSuccess ? (
       <div
         role="status"
         aria-live="polite"
@@ -351,9 +240,7 @@ export function PracticeView({
       >
         <div>
           <p className="text-sm font-extrabold sm:text-base">{feedback.message}</p>
-          {feedback.bonus && (
-            <p className="text-xs font-bold text-emerald-700">{feedback.bonus}</p>
-          )}
+          {feedback.bonus && <p className="text-xs font-bold text-emerald-700">{feedback.bonus}</p>}
         </div>
         <button
           type="button"
@@ -364,11 +251,9 @@ export function PracticeView({
           <ArrowRight className="h-4 w-4" />
         </button>
       </div>
-    );
-  };
+    ) : null;
 
   const equationNode = renderEquation();
-
   const retryBanner =
     feedback && isRetry ? (
       <div
@@ -388,13 +273,7 @@ export function PracticeView({
 
   const visualNode = showVisual ? (
     <div className={`animate-pop-in w-full${useSideBySide ? ' md:w-auto' : ''}`}>
-      <VisualAid
-        problemId={problem.id}
-        visual={problem.visual}
-        showSecondary={showSecondary}
-        lang={lang}
-        t={t}
-      />
+      <VisualAid key={problem.id} visual={problem.visual} showSecondary={showHint || isSuccess} lang={lang} t={t} />
     </div>
   ) : null;
 
@@ -403,45 +282,23 @@ export function PracticeView({
       {/* Top badges row */}
       <div className="flex flex-nowrap items-center justify-between gap-1.5">
         <div className="inline-flex min-w-0 items-center gap-1 rounded-full border border-amber-200 bg-white px-2 py-0.5 text-[11px] font-extrabold text-slate-700 shadow-xs sm:gap-1.5 sm:px-2.5 sm:text-xs">
-          <span
-            className="h-2.5 w-2.5 shrink-0 rounded-full"
-            style={{ backgroundColor: catColor }}
-            aria-hidden="true"
-          />
-          <span className="truncate" title={catCopy.short}>
-            {catCopy.short}
-          </span>
+          <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: getTopicColor(problem.category) }} aria-hidden="true" />
+          <span className="truncate" title={catShort}>{catShort}</span>
         </div>
-
         <div className="flex shrink-0 items-center gap-1.5">
-          {(() => {
-            const hasOptionalHint =
-              !problem.visual.alwaysShow ||
-              (problem.visual.type === 'analogClock' && Boolean(problem.visual.caption)) ||
-              (problem.visual.type === 'geometryVisual' &&
-                (problem.visual.variant === 'dice' ||
-                  (problem.visual.variant === 'symmetry' &&
-                    Boolean(problem.visual.showAxesOnHint))));
-            if (!hasOptionalHint || isSuccess) return null;
-            const fullHintLabel = showHint
-              ? t.hideHint
-              : activeModule.hintButtonLabel[lang];
-            return (
-              <button
-                type="button"
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={onToggleHint}
-                aria-label={fullHintLabel}
-                className="inline-flex min-h-[26px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-300 bg-amber-100 px-2 py-1 text-[11px] font-extrabold text-amber-900 transition hover:bg-amber-200 active:scale-95 sm:px-2.5 sm:text-xs"
-              >
-                <Lightbulb className="h-3.5 w-3.5" />
-                <span className="sm:hidden">
-                  {showHint ? t.hideHintShort : t.hintShort}
-                </span>
-                <span className="hidden sm:inline">{fullHintLabel}</span>
-              </button>
-            );
-          })()}
+          {hasOptionalHint && !isSuccess && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={onToggleHint}
+              aria-label={fullHintLabel}
+              className="inline-flex min-h-[26px] shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-amber-300 bg-amber-100 px-2 py-1 text-[11px] font-extrabold text-amber-900 transition hover:bg-amber-200 active:scale-95 sm:px-2.5 sm:text-xs"
+            >
+              <Lightbulb className="h-3.5 w-3.5" />
+              <span className="sm:hidden">{showHint ? t.hideHintShort : t.hintShort}</span>
+              <span className="hidden sm:inline">{fullHintLabel}</span>
+            </button>
+          )}
           <span className="shrink-0 whitespace-nowrap rounded-full border border-sky-200 bg-sky-100 px-2 py-0.5 text-[11px] font-extrabold text-sky-900 sm:px-2.5 sm:text-xs">
             {t.levelBadge(problem.difficulty)}
           </span>
@@ -450,16 +307,12 @@ export function PracticeView({
 
       {/* Main problem card */}
       <section className="flex flex-col items-center gap-1.5 rounded-2xl border-2 border-amber-200/90 bg-white p-2.5 shadow-sm sm:gap-2.5 sm:rounded-3xl sm:border-[3px] sm:p-4">
-        <p className="text-center text-xs leading-snug font-bold text-slate-600 sm:text-sm">
-          {problem.prompt[lang]}
-        </p>
-
+        <p className="text-center text-xs leading-snug font-bold text-slate-600 sm:text-sm">{problem.prompt[lang]}</p>
         {problem.storyText && (
           <div className="w-full max-w-xl rounded-xl border-2 border-indigo-200 bg-indigo-50/70 px-3 py-2 text-center text-xs leading-snug font-bold text-slate-800 sm:rounded-2xl sm:px-3.5 sm:text-sm">
             {problem.storyText[lang]}
           </div>
         )}
-
         {useSideBySide ? (
           <div className="flex w-full flex-col items-center gap-1.5 md:grid md:grid-cols-[auto_1fr] md:items-center md:gap-x-5 md:gap-y-2">
             {visualNode}
@@ -489,7 +342,7 @@ export function PracticeView({
                 type="button"
                 disabled={isSuccess || submitting}
                 onClick={() => onSubmitAnswer(sign)}
-                className="flex h-12 items-center justify-center rounded-xl border-2 border-b-4 border-sky-300 bg-gradient-to-b from-sky-50 to-sky-100 text-2xl font-black text-sky-900 transition hover:from-sky-100 hover:to-sky-200 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-14 sm:rounded-2xl sm:text-3xl"
+                className="key-3d h-12 border-sky-300 bg-gradient-to-b from-sky-50 to-sky-100 text-2xl text-sky-900 hover:from-sky-100 hover:to-sky-200 sm:h-14 sm:text-3xl"
               >
                 {sign}
               </button>
@@ -498,24 +351,21 @@ export function PracticeView({
         ) : problem.inputType === 'choice' && problem.choices ? (
           <>
             <div className="grid grid-cols-2 gap-2">
-              {problem.choices.map((opt) => {
-                const selected = userInput === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    disabled={isSuccess || submitting}
-                    onClick={() => onSubmitAnswer(opt.value)}
-                    className={`flex min-h-[44px] items-center justify-center rounded-xl border-2 border-b-4 px-2.5 py-1.5 text-center text-sm font-black transition active:translate-y-0.5 active:border-b-2 disabled:opacity-55 sm:min-h-[50px] sm:rounded-2xl sm:text-base ${
-                      selected && isSuccess
-                        ? 'border-emerald-500 bg-emerald-100 text-emerald-900'
-                        : 'border-sky-300 bg-gradient-to-b from-sky-50 to-sky-100 text-sky-950 hover:from-sky-100 hover:to-sky-200'
-                    }`}
-                  >
-                    {opt.label[lang]}
-                  </button>
-                );
-              })}
+              {problem.choices.map((opt) => (
+                <button
+                  key={opt.value}
+                  type="button"
+                  disabled={isSuccess || submitting}
+                  onClick={() => onSubmitAnswer(opt.value)}
+                  className={`key-3d min-h-[44px] px-2.5 py-1.5 text-center text-sm disabled:opacity-55 sm:min-h-[50px] sm:text-base ${
+                    userInput === opt.value && isSuccess
+                      ? 'border-emerald-500 bg-emerald-100 text-emerald-900'
+                      : 'border-sky-300 bg-gradient-to-b from-sky-50 to-sky-100 text-sky-950 hover:from-sky-100 hover:to-sky-200'
+                  }`}
+                >
+                  {opt.label[lang]}
+                </button>
+              ))}
             </div>
             {isSuccess && renderSuccessBar('mt-2')}
           </>
@@ -529,61 +379,41 @@ export function PracticeView({
                   disabled={isSuccess || submitting}
                   onMouseDown={(e) => e.preventDefault()}
                   onClick={() => onDigit(digit)}
-                  className="flex h-10 items-center justify-center rounded-xl border-2 border-b-4 border-slate-300 bg-slate-50 text-base font-black text-slate-800 transition hover:bg-sky-50 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-12 sm:rounded-2xl sm:text-xl"
+                  className="key-3d h-10 border-slate-300 bg-slate-50 text-base text-slate-800 hover:bg-sky-50 sm:h-12 sm:text-xl"
                 >
                   {digit}
                 </button>
               ))}
             </div>
-            <div
-              className={`grid gap-1.5 sm:gap-2 ${
-                problem.inputType === 'quotientRemainder'
-                  ? 'grid-cols-[1fr_auto_1fr]'
-                  : 'grid-cols-2'
-              }`}
-            >
+            <div className={`grid gap-1.5 sm:gap-2 ${isQR ? 'grid-cols-[1fr_auto_1fr]' : 'grid-cols-2'}`}>
               <button
                 type="button"
                 disabled={isSuccess || submitting}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={onBackspace}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border-2 border-b-4 border-rose-300 bg-rose-100 px-3 text-xs font-extrabold text-rose-800 transition hover:bg-rose-200 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-12 sm:rounded-2xl sm:text-base"
+                className="key-3d h-10 gap-1.5 border-rose-300 bg-rose-100 px-3 text-xs font-extrabold text-rose-800 hover:bg-rose-200 sm:h-12 sm:text-base"
               >
                 <Delete className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" />
                 <span>{t.clearBtn}</span>
               </button>
-              {problem.inputType === 'quotientRemainder' && (
+              {isQR && (
                 <button
                   type="button"
                   disabled={isSuccess || submitting}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() =>
-                    onSelectSlot(activeSlot === 'primary' ? 'secondary' : 'primary')
-                  }
-                  aria-label={
-                    activeSlot === 'primary'
-                      ? t.switchToRemainderBtn
-                      : t.switchToQuotientBtn
-                  }
-                  className="flex h-10 items-center justify-center whitespace-nowrap rounded-xl border-2 border-b-4 border-sky-300 bg-sky-50 px-2.5 text-xs font-extrabold text-sky-900 transition hover:bg-sky-100 active:translate-y-0.5 active:border-b-2 disabled:opacity-50 sm:h-12 sm:rounded-2xl sm:px-3 sm:text-sm"
+                  onClick={() => onSelectSlot(activeSlot === 'primary' ? 'secondary' : 'primary')}
+                  aria-label={activeSlot === 'primary' ? t.switchToRemainderBtn : t.switchToQuotientBtn}
+                  className="key-3d h-10 whitespace-nowrap border-sky-300 bg-sky-50 px-2.5 text-xs font-extrabold text-sky-900 hover:bg-sky-100 sm:h-12 sm:px-3 sm:text-sm"
                 >
-                  <span className="sm:hidden">
-                    {activeSlot === 'primary'
-                      ? t.switchToRemainderShort
-                      : t.switchToQuotientShort}
-                  </span>
-                  <span className="hidden sm:inline">
-                    {activeSlot === 'primary'
-                      ? t.switchToRemainderBtn
-                      : t.switchToQuotientBtn}
-                  </span>
+                  <span className="sm:hidden">{activeSlot === 'primary' ? t.switchToRemainderShort : t.switchToQuotientShort}</span>
+                  <span className="hidden sm:inline">{activeSlot === 'primary' ? t.switchToRemainderBtn : t.switchToQuotientBtn}</span>
                 </button>
               )}
               <button
                 type="button"
                 disabled={isSuccess || submitting || !canSubmitNumber}
                 onClick={() => onSubmitAnswer()}
-                className="flex h-10 items-center justify-center gap-1.5 rounded-xl border-2 border-b-4 border-orange-700 bg-gradient-to-r from-orange-500 to-amber-500 px-3 text-xs font-extrabold text-white transition hover:from-orange-600 hover:to-amber-600 active:translate-y-0.5 active:border-b-2 disabled:opacity-45 sm:h-12 sm:rounded-2xl sm:text-base"
+                className="key-3d h-10 gap-1.5 border-orange-700 bg-gradient-to-r from-orange-500 to-amber-500 px-3 text-xs font-extrabold text-white hover:from-orange-600 hover:to-amber-600 disabled:opacity-45 sm:h-12 sm:text-base"
               >
                 <Check className="h-4 w-4 shrink-0 sm:h-5 sm:w-5" />
                 <span>{t.checkBtn}</span>

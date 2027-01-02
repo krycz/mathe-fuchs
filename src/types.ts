@@ -1,16 +1,11 @@
 import type { Timestamp } from 'firebase/firestore';
+import * as v from 'valibot';
 
 export type Language = 'de' | 'en';
-
 export type LocalizedString = Record<Language, string>;
-
 export type SubjectId = 'math';
-
 export type GradeId = 1 | 3;
-
 export type ModuleId = 'math-g1' | 'math-g3';
-
-export type Difficulty = 1 | 2 | 3;
 
 export const G1_CATEGORY_KEYS = [
   'counting',
@@ -39,96 +34,191 @@ export type G1CategoryKey = (typeof G1_CATEGORY_KEYS)[number];
 export type G3CategoryKey = (typeof G3_CATEGORY_KEYS)[number];
 export type TopicKey = (typeof ALL_TOPIC_KEYS)[number];
 
-// Backwards-compatible alias for Grade 1 category map stored on legacy ChildProfile.settings
-export const CATEGORY_KEYS = G1_CATEGORY_KEYS;
-export type CategoryKey = G1CategoryKey;
-export type CategoryMap = Record<G1CategoryKey, boolean>;
-
 export const ALL_TIMES_TABLES = [2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 export type TimesTableNumber = (typeof ALL_TIMES_TABLES)[number];
 
 export const AVATAR_OPTIONS = ['🦊', '🐻', '🐰', '🐼', '🦁', '🐸', '🐨', '🦄', '🐧', '🐱'] as const;
 
-export interface ChildSettings {
-  difficulty: Difficulty;
-  allowBridging: boolean;
-  categories: CategoryMap;
-}
+const str = (fallback = '') =>
+  v.optional(v.pipe(v.unknown(), v.transform((x) => String(x ?? fallback))), fallback);
+const num = (fallback = 0) =>
+  v.optional(v.pipe(v.unknown(), v.transform((x) => Number(x ?? fallback))), fallback);
+const bool = v.optional(v.pipe(v.unknown(), v.transform((x) => Boolean(x))), false);
 
-export interface G1ModuleConfig {
-  difficulty: Difficulty;
-  enabledTopics: G1CategoryKey[];
-  allowBridging: boolean;
-}
+const filterValid = <T,>(allowed: readonly T[], coerce: (x: unknown) => unknown) =>
+  v.optional(
+    v.pipe(
+      v.unknown(),
+      v.transform((raw): T[] =>
+        Array.isArray(raw) ? raw.map(coerce).filter((x): x is T => allowed.includes(x as T)) : []
+      )
+    ),
+    []
+  );
 
-export interface G3ModuleConfig {
-  difficulty: Difficulty;
-  enabledTopics: G3CategoryKey[];
-  timesTables: TimesTableNumber[];
-  allowRemainders: boolean;
-}
+const optionalValid = <TSchema extends v.BaseSchema<unknown, unknown, v.BaseIssue<unknown>>>(
+  schema: TSchema
+) =>
+  v.optional(
+    v.pipe(
+      v.unknown(),
+      v.transform((raw): v.InferOutput<TSchema> | undefined => {
+        const res = v.safeParse(schema, raw);
+        return res.success ? res.output : undefined;
+      })
+    )
+  );
 
-export interface ModuleSettingsMap {
-  'math-g1'?: G1ModuleConfig;
-  'math-g3'?: G3ModuleConfig;
-}
+const TimestampSchema = v.optional(
+  v.fallback(
+    v.custom<Timestamp | null>(
+      (x) =>
+        x === null ||
+        (typeof x === 'object' && x !== null && 'toMillis' in x && typeof (x as Timestamp).toMillis === 'function')
+    ),
+    null
+  ),
+  null
+);
 
-export interface FamilyPreferences {
-  uid: string;
-  lang: Language;
-  selectedChildId: string;
-  createdAt: Timestamp | null;
-  updatedAt: Timestamp | null;
-}
+export const DifficultySchema = v.optional(v.fallback(v.picklist([1, 2, 3]), 1), 1);
+export type Difficulty = v.InferOutput<typeof DifficultySchema>;
 
-export interface ChildProfile {
-  id: string;
-  ownerId: string;
-  name: string;
-  avatar: string;
-  subject: SubjectId;
-  grade: GradeId;
-  stars: number;
-  streak: number;
-  bestStreak: number;
-  settings: ChildSettings;
-  moduleSettings: ModuleSettingsMap;
-  createdAt: Timestamp | null;
-  updatedAt: Timestamp | null;
-}
+export const DEFAULT_CATEGORIES = Object.fromEntries(
+  G1_CATEGORY_KEYS.map((k) => [k, true])
+) as Record<G1CategoryKey, boolean>;
 
-export interface AttemptLog {
-  id: string;
-  ownerId: string;
-  childId: string;
-  childName: string;
-  subject: SubjectId;
-  grade: GradeId;
-  category: TopicKey;
-  difficulty: Difficulty;
-  question: string;
-  expectedAnswer: string;
-  firstTry: boolean;
-  attemptsCount: number;
-  durationSec: number;
-  hintUsed: boolean;
-  createdAt: Timestamp | null;
-}
+export const CategoryMapSchema = v.optional(
+  v.pipe(
+    v.unknown(),
+    v.transform((raw) => {
+      const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+      return Object.fromEntries(G1_CATEGORY_KEYS.map((k) => [k, Boolean(obj[k] ?? true)])) as Record<
+        G1CategoryKey,
+        boolean
+      >;
+    })
+  ),
+  () => ({ ...DEFAULT_CATEGORIES })
+);
+export type CategoryMap = v.InferOutput<typeof CategoryMapSchema>;
 
-export const DEFAULT_CATEGORIES: CategoryMap = {
-  counting: true,
-  bonds: true,
-  addsub: true,
-  doublehalf: true,
-  compare: true,
-  money: true,
-};
+export const ChildSettingsSchema = v.object({
+  difficulty: DifficultySchema,
+  allowBridging: bool,
+  categories: CategoryMapSchema,
+});
+export type ChildSettings = v.InferOutput<typeof ChildSettingsSchema>;
 
-export const DEFAULT_CHILD_SETTINGS: ChildSettings = {
-  difficulty: 1,
-  allowBridging: false,
-  categories: { ...DEFAULT_CATEGORIES },
-};
+export const G1ModuleConfigSchema = v.object({
+  difficulty: DifficultySchema,
+  enabledTopics: v.pipe(filterValid(G1_CATEGORY_KEYS, String), v.minLength(1)),
+  allowBridging: bool,
+});
+export type G1ModuleConfig = v.InferOutput<typeof G1ModuleConfigSchema>;
+
+export const G3ModuleConfigSchema = v.object({
+  difficulty: DifficultySchema,
+  enabledTopics: v.pipe(filterValid(G3_CATEGORY_KEYS, String), v.minLength(1)),
+  timesTables: v.pipe(
+    filterValid(ALL_TIMES_TABLES, Number),
+    v.transform((arr): TimesTableNumber[] => (arr.length > 0 ? arr : [...ALL_TIMES_TABLES]))
+  ),
+  allowRemainders: bool,
+});
+export type G3ModuleConfig = v.InferOutput<typeof G3ModuleConfigSchema>;
+
+export const ModuleSettingsMapSchema = v.optional(
+  v.pipe(
+    v.unknown(),
+    v.transform((raw) => {
+      const obj = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+      const out: { 'math-g1'?: G1ModuleConfig; 'math-g3'?: G3ModuleConfig } = {};
+      const g1 = v.parse(optionalValid(G1ModuleConfigSchema), obj['math-g1']);
+      const g3 = v.parse(optionalValid(G3ModuleConfigSchema), obj['math-g3']);
+      if (g1) out['math-g1'] = g1;
+      if (g3) out['math-g3'] = g3;
+      return out;
+    })
+  ),
+  (): { 'math-g1'?: G1ModuleConfig; 'math-g3'?: G3ModuleConfig } => ({})
+);
+export type ModuleSettingsMap = v.InferOutput<typeof ModuleSettingsMapSchema>;
+
+const ChildProfileSchema = v.object({
+  id: str(),
+  ownerId: str(),
+  name: str('Kind 1'),
+  avatar: str('🦊'),
+  subject: v.optional(v.pipe(v.unknown(), v.transform((): SubjectId => 'math')), 'math'),
+  grade: v.optional(v.pipe(v.unknown(), v.transform((x): GradeId => (x === 3 ? 3 : 1))), 1),
+  stars: num(0),
+  streak: num(0),
+  bestStreak: num(0),
+  settings: v.optional(
+    v.pipe(
+      v.unknown(),
+      v.transform((x) => v.parse(ChildSettingsSchema, x && typeof x === 'object' ? x : {}))
+    ),
+    (): ChildSettings => ({
+      difficulty: 1,
+      allowBridging: false,
+      categories: { ...DEFAULT_CATEGORIES },
+    })
+  ),
+  moduleSettings: ModuleSettingsMapSchema,
+  createdAt: TimestampSchema,
+  updatedAt: TimestampSchema,
+});
+export type ChildProfile = v.InferOutput<typeof ChildProfileSchema>;
+
+const AttemptLogSchema = v.pipe(
+  v.object({
+    id: str(),
+    ownerId: str(),
+    childId: str(),
+    childName: str(),
+    subject: v.optional(v.pipe(v.unknown(), v.transform((): SubjectId => 'math')), 'math'),
+    grade: v.optional(v.unknown(), 1),
+    category: v.optional(
+      v.pipe(
+        v.unknown(),
+        v.transform((x): TopicKey => {
+          const s = String(x ?? 'addsub');
+          return (ALL_TOPIC_KEYS as readonly string[]).includes(s) ? (s as TopicKey) : 'addsub';
+        })
+      ),
+      'addsub'
+    ),
+    difficulty: DifficultySchema,
+    question: str(),
+    expectedAnswer: str(),
+    firstTry: bool,
+    attemptsCount: num(1),
+    durationSec: num(0),
+    hintUsed: bool,
+    createdAt: TimestampSchema,
+  }),
+  v.transform((a) => ({
+    ...a,
+    grade: (a.grade === 3 || (G3_CATEGORY_KEYS as readonly string[]).includes(a.category)
+      ? 3
+      : 1) as GradeId,
+  }))
+);
+export type AttemptLog = v.InferOutput<typeof AttemptLogSchema>;
+
+export const parseChildDoc = (
+  id: string,
+  data: Record<string, unknown>,
+  fallbackUid: string
+): ChildProfile => v.parse(ChildProfileSchema, { ...data, id, ownerId: data.ownerId ?? fallbackUid });
+
+export const parseAttemptDoc = (
+  id: string,
+  data: Record<string, unknown>,
+  fallbackUid: string
+): AttemptLog => v.parse(AttemptLogSchema, { ...data, id, ownerId: data.ownerId ?? fallbackUid });
 
 export const DEFAULT_G1_CONFIG: G1ModuleConfig = {
   difficulty: 1,
@@ -152,6 +242,14 @@ export const DEFAULT_G3_CONFIG: G3ModuleConfig = {
   allowRemainders: false,
 };
 
+export function syncLegacyG1Settings(g1: G1ModuleConfig): ChildSettings {
+  const categories = { ...DEFAULT_CATEGORIES };
+  for (const key of G1_CATEGORY_KEYS) categories[key] = g1.enabledTopics.includes(key);
+  return { difficulty: g1.difficulty, allowBridging: g1.allowBridging, categories };
+}
+
+export const DEFAULT_CHILD_SETTINGS: ChildSettings = syncLegacyG1Settings(DEFAULT_G1_CONFIG);
+
 export interface ChoiceOption {
   value: string;
   label: LocalizedString;
@@ -169,51 +267,14 @@ export type SymmetryShapeKind =
   | 'heart'
   | 'arrow';
 
-export type VisualAid =
-  | {
-      type: 'twentyFrame';
-      primary: number;
-      secondary: number;
-      showSecondaryOnlyOnHint?: boolean;
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'twentyFrameSubtract';
-      total: number;
-      subtracted: number;
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'doubleRows';
-      base: number;
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'halfRows';
-      full: number;
-      half: number;
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'compareBars';
-      leftVal: number;
-      rightVal: number;
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'swissCoins';
-      unit: 'Fr.' | 'Rp.';
-      coins: number[];
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'placeValue';
-      hundreds: number;
-      tens: number;
-      ones: number;
-      hideDigits?: boolean;
-      alwaysShow: boolean;
-    }
+export type VisualAid = { alwaysShow: boolean } & (
+  | { type: 'twentyFrame'; primary: number; secondary: number; showSecondaryOnlyOnHint?: boolean }
+  | { type: 'twentyFrameSubtract'; total: number; subtracted: number }
+  | { type: 'doubleRows'; base: number }
+  | { type: 'halfRows'; full: number; half: number }
+  | { type: 'compareBars'; leftVal: number; rightVal: number }
+  | { type: 'swissCoins'; unit: 'Fr.' | 'Rp.'; coins: number[] }
+  | { type: 'placeValue'; hundreds: number; tens: number; ones: number; hideDigits?: boolean }
   | {
       type: 'numberLine';
       min: number;
@@ -222,20 +283,12 @@ export type VisualAid =
       target: number;
       hideTargetLabel?: boolean;
       jumps?: { from: number; to: number; label: string }[];
-      alwaysShow: boolean;
     }
-  | {
-      type: 'hundredArray';
-      rows: number;
-      cols: number;
-      remainder?: number;
-      alwaysShow: boolean;
-    }
+  | { type: 'hundredArray'; rows: number; cols: number; remainder?: number }
   | {
       type: 'swissMoneyMixed';
       items: { value: number; unit: 'Fr.' | 'Rp.'; kind: 'note' | 'coin' }[];
       priceTag?: LocalizedString;
-      alwaysShow: boolean;
     }
   | {
       type: 'analogClock';
@@ -244,58 +297,29 @@ export type VisualAid =
       endHours?: number;
       endMinutes?: number;
       caption?: LocalizedString;
-      alwaysShow: boolean;
     }
-  | {
-      type: 'numberPyramid';
-      /** [bottom0, bottom1, bottom2, mid0, mid1, top] */
-      cells: [string, string, string, string, string, string];
-      missingIndex: number;
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'geometryVisual';
-      variant: 'solid';
-      solid: SolidKind;
-      alwaysShow: boolean;
-    }
+  /** cells: [bottom0, bottom1, bottom2, mid0, mid1, top] */
+  | { type: 'numberPyramid'; cells: [string, string, string, string, string, string]; missingIndex: number }
+  | { type: 'geometryVisual'; variant: 'solid'; solid: SolidKind }
   | {
       type: 'geometryVisual';
       variant: 'symmetry';
       shape: SymmetryShapeKind;
       axesCount: number;
       showAxesOnHint?: boolean;
-      alwaysShow: boolean;
     }
-  | {
-      type: 'geometryVisual';
-      variant: 'dice';
-      top: number;
-      front: number;
-      right: number;
-      alwaysShow: boolean;
-    }
-  | {
-      type: 'geometryVisual';
-      variant: 'cubeBuilding';
-      /** 2D grid of stack heights [row][col] */
-      stacks: number[][];
-      alwaysShow: boolean;
-    }
+  | { type: 'geometryVisual'; variant: 'dice'; top: number; front: number; right: number }
+  /** stacks: 2D grid of stack heights [row][col] */
+  | { type: 'geometryVisual'; variant: 'cubeBuilding'; stacks: number[][] }
   | {
       type: 'barChart';
       title: LocalizedString;
       bars: { label: LocalizedString; value: number; color: string }[];
       maxY: number;
       stepY: number;
-      alwaysShow: boolean;
     }
-  | {
-      type: 'strategySteps';
-      title: LocalizedString;
-      steps: LocalizedString[];
-      alwaysShow: boolean;
-    };
+  | { type: 'strategySteps'; title: LocalizedString; steps: LocalizedString[] }
+);
 
 export type ProblemInputType = 'number' | 'compare' | 'quotientRemainder' | 'choice';
 

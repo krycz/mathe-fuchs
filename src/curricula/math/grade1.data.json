@@ -1,0 +1,95 @@
+{
+  "subjectLabel": { "de": "Mathematik", "en": "Mathematics" },
+  "gradeLabel": { "de": "1. Klasse", "en": "1st Grade" },
+  "hintButtonLabel": { "de": "Tipp & Zwanzigerfeld", "en": "Hint & 20-Frame" },
+  "retryHintMessage": {
+    "de": "Fast! Schau dir die Hilfe an und versuche es noch einmal.",
+    "en": "Almost! Check the visual helper and try again."
+  },
+  "topics": [
+    {
+      "id": "counting",
+      "color": "#f97316",
+      "defaultEnabled": true,
+      "group": "core",
+      "copy": {
+        "de": { "name": "Zählen & Mengen", "short": "Zählen", "desc": "Punkte im Zwanzigerfeld erkennen und zählen (bis 20)." },
+        "en": { "name": "Counting & Quantities", "short": "Counting", "desc": "Recognize and count dots in the 20-frame (up to 20)." }
+      }
+    },
+    {
+      "id": "bonds",
+      "color": "#ec4899",
+      "defaultEnabled": true,
+      "group": "core",
+      "copy": {
+        "de": { "name": "Verliebte Zahlen", "short": "Verliebte Zahlen", "desc": "Ergänzen auf 10 und 20 (z. B. 7 + __ = 10)." },
+        "en": { "name": "Number Bonds (10 & 20)", "short": "Number Bonds", "desc": "Make 10 and 20 (e.g., 7 + __ = 10)." }
+      }
+    },
+    {
+      "id": "addsub",
+      "color": "#3b82f6",
+      "defaultEnabled": true,
+      "group": "core",
+      "copy": {
+        "de": { "name": "Plus & Minus bis 20", "short": "Plus & Minus", "desc": "Addition und Subtraktion mit und ohne Zehnerübergang." },
+        "en": { "name": "Plus & Minus up to 20", "short": "Plus & Minus", "desc": "Addition and subtraction with or without bridging 10." }
+      }
+    },
+    {
+      "id": "doublehalf",
+      "color": "#8b5cf6",
+      "defaultEnabled": true,
+      "group": "core",
+      "copy": {
+        "de": { "name": "Verdoppeln & Halbieren", "short": "Verdoppeln/Halbieren", "desc": "Zahlen verdoppeln und gerade Zahlen halbieren." },
+        "en": { "name": "Doubling & Halving", "short": "Double & Half", "desc": "Double numbers and halve even numbers up to 20." }
+      }
+    },
+    {
+      "id": "compare",
+      "color": "#10b981",
+      "defaultEnabled": true,
+      "group": "core",
+      "copy": {
+        "de": { "name": "Zahlen vergleichen (<, >, =)", "short": "Vergleichen", "desc": "Zahlen und kleine Rechnungen vergleichen." },
+        "en": { "name": "Comparing Numbers (<, >, =)", "short": "Compare", "desc": "Compare numbers and simple expressions." }
+      }
+    },
+    {
+      "id": "money",
+      "color": "#eab308",
+      "defaultEnabled": true,
+      "group": "core",
+      "copy": {
+        "de": { "name": "Schweizer Geld (CHF / Rp.)", "short": "Franken & Rappen", "desc": "Schweizer Münzen zählen (1, 2, 5 Fr. & 10, 20, 50 Rp.)." },
+        "en": { "name": "Swiss Money (CHF / Rp.)", "short": "Swiss Coins", "desc": "Count Swiss Francs & Rappen coins (1, 2, 5 Fr. & 10, 20, 50 Rp.)." }
+      }
+    }
+  ],
+  "prompts": {
+    "counting": { "de": "Wie viele Punkte siehst du im Zwanzigerfeld?", "en": "How many dots do you see in the 20-frame?" },
+    "bonds10": { "de": "Verliebte Zahlen: Ergänze auf 10!", "en": "Number bonds: Make 10!" },
+    "bonds20": { "de": "Ergänze auf 20!", "en": "Make 20!" },
+    "addsub": { "de": "Rechne aus!", "en": "Solve the equation!" },
+    "addsubMissing": { "de": "Welche Zahl fehlt?", "en": "Which number is missing?" },
+    "double": { "de": "Verdopple die Zahl!", "en": "Double the number!" },
+    "half": { "de": "Halbiere die Zahl!", "en": "Halve the number!" },
+    "compare": { "de": "Welches Zeichen passt in die Mitte?", "en": "Which sign belongs in the middle?" },
+    "moneyFr": { "de": "Wie viele Franken (Fr.) sind das zusammen?", "en": "How many Swiss Francs (Fr.) in total?" },
+    "moneyRp": { "de": "Wie viele Rappen (Rp.) sind das zusammen?", "en": "How many Rappen (Rp.) in total?" }
+  },
+  "levels": {
+    "de": {
+      "1": { "title": "Stufe 1 (Leicht)", "desc": "Zahlen bis 10, kein Zehnerübergang, Zwanzigerfeld immer sichtbar." },
+      "2": { "title": "Stufe 2 (Mittel)", "desc": "Zahlen bis 20, optionaler Zehnerübergang, Hilfe auf Knopfdruck." },
+      "3": { "title": "Stufe 3 (Profi)", "desc": "Zahlen bis 20 mit Zehnerübergang, Platzhalter-Aufgaben & Kopfrechnen." }
+    },
+    "en": {
+      "1": { "title": "Level 1 (Easy)", "desc": "Numbers up to 10, no bridging 10, 20-frame visual helper always shown." },
+      "2": { "title": "Level 2 (Medium)", "desc": "Numbers up to 20, optional bridging 10, visual helper on tap." },
+      "3": { "title": "Level 3 (Pro)", "desc": "Numbers up to 20 with bridging 10, missing addend equations & mental math." }
+    }
+  }
+}
